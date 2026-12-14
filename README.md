@@ -18,6 +18,16 @@ Juego party de deducción social para Android. Se juega en grupo con un solo mó
 
 ---
 
+<p align="center">
+  <img src="docs/screens/1.png" width="15%" alt="Lobby">
+  <img src="docs/screens/2.png" width="15%" alt="Carta secreta">
+  <img src="docs/screens/3.png" width="15%" alt="Fase de pistas">
+  <img src="docs/screens/4.png" width="15%" alt="Votación">
+  <img src="docs/screens/5.png" width="15%" alt="Resultado">
+  <img src="docs/screens/6.png" width="15%" alt="Clasificación">
+</p>
+<p align="center"><sub>Capturas generadas automáticamente por los tests (Robolectric + Roborazzi).</sub></p>
+
 ## Cómo se juega
 
 1. **Mirad vuestras cartas.** El móvil pasa de mano en mano. Los **civiles** ven la palabra secreta y el **impostor** solo ve la categoría, y quizá una pista vaga.
@@ -46,7 +56,7 @@ Al final de la partida hay una clasificación, y con "Revancha" empezáis otra c
 | UI | Jetpack Compose + Material 3 (color dinámico en Android 12+) |
 | Asincronía | `kotlinx.coroutines`: el temporizador es un `Job` cancelable |
 | Persistencia | `kotlinx.serialization` (JSON) + `SavedStateHandle` + almacenamiento de archivos del sistema |
-| Tests | JUnit 4, `kotlinx-coroutines-test` (tiempo virtual), Compose UI Test |
+| Tests | JUnit 4, `kotlinx-coroutines-test` (tiempo virtual), Compose UI Test, Robolectric, Roborazzi |
 | CI/CD | GitHub Actions: tests, APK y publicación en GitHub Pages |
 
 ## Arquitectura
@@ -111,14 +121,16 @@ Todas se cambian en un solo sitio:
 ## Tests
 
 ```bash
-./gradlew testDebugUnitTest            # 26 tests unitarios en la JVM
-./gradlew connectedDebugAndroidTest    # tests de UI de extremo a extremo (emulador o móvil)
+./gradlew testDebugUnitTest            # 36 tests en la JVM, sin emulador (también se ejecutan en el CI)
+./gradlew connectedDebugAndroidTest    # los mismos flujos de UI en emulador o móvil
 ```
 
 - **`GameReducerTest`** (16): transiciones válidas e inválidas, revelado, votación (autovoto, fuera de turno, duplicado), puntuación, desempates, última oportunidad, rotación de turnos, filtro de categorías, palabras sin repetir y revancha.
 - **`GameEngineTest`** (6): cuenta atrás, expiración con y sin votación automática, pausa y reanudación, cancelación del ticker al salir de la fase y acciones inválidas. Todo con **tiempo virtual**.
 - **`GameJsonTest`** (4): ida y vuelta de presets y del estado de partida, claves desconocidas y `FilePresetStore`.
-- **`GameFlowTest`** (UI): una partida completa en la app real, avisos de error y abandonar partida.
+- **`GameFlowRobolectricTest`** (4): la app real (Activity + ViewModel + Compose) en la JVM con Robolectric. Juega una partida completa, comprueba el aviso de nombre duplicado, el botón desactivado con menos de 3 jugadores y el abandono de partida.
+- **`ScreenshotTest`** (6): pinta cada pantalla con Roborazzi y guarda las capturas en `docs/screens/`, que usan la web y este README.
+- **`GameFlowTest`** (`androidTest`): los mismos flujos como test instrumentado en emulador o móvil.
 
 ## Ejecutar el proyecto
 

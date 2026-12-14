@@ -1,13 +1,17 @@
 package com.campayo.infiltrado.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,16 +23,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Contenedor común: columna centrada, con ancho máximo para que en tablet no quede estirado. */
+/**
+ * Contenedor común: columna centrada con ancho máximo (en tablet no queda estirada) y desplazable
+ * si el contenido no cabe (móviles pequeños, fuente grande). Si cabe, queda centrada en vertical.
+ */
 @Composable
 internal fun ScreenColumn(
     modifier: Modifier = Modifier,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     content: @Composable ColumnScope.() -> Unit,
-) {
+) = BoxWithConstraints(modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
+        modifier = Modifier
+            .verticalScroll(rememberScrollState())
+            .fillMaxWidth()
+            .heightIn(min = maxHeight)
             .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = verticalArrangement,
@@ -92,6 +101,8 @@ internal fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolea
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
+
+internal fun votesLabel(count: Int): String = if (count == 1) "1 voto" else "$count votos"
 
 internal fun formatMillis(millis: Long): String {
     val totalSeconds = (millis + 999) / 1_000 // redondeo hacia arriba: "0:01" hasta el último instante

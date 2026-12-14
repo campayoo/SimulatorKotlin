@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,7 +24,6 @@ fun RoundResultScreen(state: GameState.RoundResult, onAction: (GameAction) -> Un
     val session = state.session
 
     ScreenColumn(
-        modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
@@ -39,9 +36,6 @@ fun RoundResultScreen(state: GameState.RoundResult, onAction: (GameAction) -> Un
             fontWeight = FontWeight.Bold,
         )
         Text(outcome.explanation, textAlign = TextAlign.Center)
-        outcome.impostorGuess?.let { guess ->
-            Text("Última oportunidad: dijo «$guess»", style = MaterialTheme.typography.bodyMedium)
-        }
         Text(
             "La palabra era «${outcome.word}» (${outcome.category})",
             style = MaterialTheme.typography.titleMedium,
@@ -52,8 +46,8 @@ fun RoundResultScreen(state: GameState.RoundResult, onAction: (GameAction) -> Un
                 SectionTitle("Votos")
                 session.players.forEach { player ->
                     val votes = outcome.voteCount[player.id] ?: 0
-                    val tag = if (player.id in outcome.impostorIds) "  · impostor" else ""
-                    ScoreLine(left = player.name + tag, right = "$votes voto(s)")
+                    val tag = if (player.id in outcome.impostorIds) " (impostor)" else ""
+                    ScoreLine(left = player.name + tag, right = votesLabel(votes), emphasize = tag.isNotEmpty())
                 }
                 SectionTitle("Marcador")
                 session.ranking.forEach { player ->

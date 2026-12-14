@@ -141,15 +141,15 @@ object GameRules {
             stolen ->
                 "$expelled era impostor… ¡pero adivinó la palabra y roba la ronda!"
             winner == Team.CIVILIANS && guess != null ->
-                "¡Pillado! $expelled era impostor y falló su última oportunidad (dijo «$guess»). Ganan los civiles."
+                "¡Pillado! $expelled era impostor y en su última oportunidad dijo «$guess»: no era esa."
             winner == Team.CIVILIANS ->
-                "¡Pillado! $expelled era impostor. Ganan los civiles."
+                "¡Pillado! $expelled era impostor."
             elimination.wasTie && winner == Team.NONE ->
                 "Empate en la votación: nadie es expulsado y la ronda queda nula. Impostor: $impostorNames."
             elimination.wasTie ->
-                "Empate en la votación: nadie es expulsado y el impostor ($impostorNames) se escapa."
+                "Empate en la votación: nadie es expulsado y $impostorNames se escapa."
             else ->
-                "$expelled era inocente. El impostor ($impostorNames) gana la ronda."
+                "$expelled era inocente. El impostor era $impostorNames."
         }
     }
 }

@@ -34,6 +34,17 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests {
+            // Robolectric necesita los recursos de Android (temas, strings) en los tests de la JVM.
+            isIncludeAndroidResources = true
+            all {
+                // Roborazzi: los tests de capturas escriben PNG en docs/screens (los usa la web y el README).
+                it.systemProperty("roborazzi.test.record", "true")
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            }
+        }
+    }
 }
 
 dependencies {
@@ -56,6 +67,13 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Tests de UI en la JVM (sin emulador): Robolectric + Compose UI Test + capturas con Roborazzi
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
 
     // Tests instrumentados de UI (se ejecutan en emulador o móvil)
     androidTestImplementation(platform(libs.androidx.compose.bom))
