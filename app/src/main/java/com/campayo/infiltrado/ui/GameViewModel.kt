@@ -1,0 +1,114 @@
+package com.campayo.infiltrado.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.campayo.infiltrado.data.DefaultContent
+import com.campayo.infiltrado.data.FilePresetStore
+import com.campayo.infiltrado.data.GameJson
+import com.campayo.infiltrado.data.PresetStore
+import com.campayo.infiltrado.data.toPreset
+import com.campayo.infiltrado.domain.GameAction
+import com.campayo.infiltrado.domain.GameEngine
+import com.campayo.infiltrado.domain.GameEvent
+import com.campayo.infiltrado.domain.GamePreset
+import com.campayo.infiltrado.domain.GameState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Puente entre Compose y el [GameEngine]. Aquí NO hay reglas de juego: solo
+ *  - crea el motor con `viewModelScope` (el timer muere con el ViewModel, sin fugas),
+ *  - persiste el estado en [SavedStateHandle] para sobrevivir a la muerte del proceso,
+ *  - gestiona los presets en disco (IO fuera del hilo principal).
+ *
+ * El constructor (Application, SavedStateHandle) lo soporta la factoría por defecto de `viewModel()`.
+ */
+class GameViewModel(
+    application: Application,
+    private val savedStateHandle: SavedStateHandle,
+) : AndroidViewModel(application) {
+
+    private val presetStore: PresetStore = FilePresetStore(File(application.filesDir, "presets"))
+
+    private val engine = GameEngine(
+        scope = viewModelScope,
+        initialState = restoreState() ?: DefaultContent.lobby(),
+    )
+
+    val state: StateFlow<GameState> = engine.state
+    val events: SharedFlow<GameEvent> = engine.events
+
+    private val _savedPresets = MutableStateFlow<List<GamePreset>>(emptyList())
+    val savedPresets: StateFlow<List<GamePreset>> = _savedPresets.asStateFlow()
+
+    init {
+        refreshPresets()
+        viewModelScope.launch {
+            engine.state
+                // Los ticks del reloj no se guardan uno a uno (10/s): solo cambios "estructurales".
+                .distinctUntilChanged { old, new ->
+                    old is GameState.TurnOrClue && new is GameState.TurnOrClue &&
+                        old.timer.isRunning == new.timer.isRunning
+                }
+                .collect { savedStateHandle[KEY_STATE] = GameJson.encodeState(it) }
+        }
+    }
+
+    fun dispatch(action: GameAction) {
+        engine.dispatch(action)
+    }
+
+    fun saveCurrentAsPreset(name: String) {
+        val lobby = state.value as? GameState.Lobby ?: return
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { presetStore.save(lobby.toPreset(name)) }
+            refreshPresets()
+        }
+    }
+
+    fun deletePreset(name: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { presetStore.delete(name) }
+            refreshPresets()
+        }
+    }
+
+    fun exportHistoryJson(): String = when (val s = state.value) {
+        is GameState.InGame -> GameJson.encodeHistory(s.session.history)
+        is GameState.Lobby -> "[]"
+    }
+
+    private fun refreshPresets() {
+        viewModelScope.launch {
+            _savedPresets.value = withContext(Dispatchers.IO) { presetStore.loadAll() }
+        }
+    }
+
+    /**
+     * Al volver de la muerte del proceso: se oculta cualquier carta abierta (privacidad) y se pausa
+     * el reloj, para que nadie pierda tiempo de su turno mientras la app estaba cerrada.
+     */
+    private fun restoreState(): GameState? {
+        val json = savedStateHandle.get<String>(KEY_STATE) ?: return null
+        val restored = runCatching { GameJson.decodeState(json) }.getOrNull() ?: return null
+        return when (restored) {
+            is GameState.RoleReveal -> restored.copy(isCardVisible = false)
+            is GameState.TurnOrClue -> restored.copy(timer = restored.timer.copy(isRunning = false))
+            else -> restored
+        }
+    }
+
+    private companion object {
+        const val KEY_STATE = "game_state_json"
+    }
+}
