@@ -104,7 +104,7 @@ class GameReducerTest {
 
     @Test
     fun `con NOBODY_SCORES el empate no da puntos de equipo`() {
-        val config = GameConfig(tieBreak = TieBreakRule.NOBODY_SCORES)
+        val config = GameConfig(tieBreak = TieBreakRule.NOBODY_SCORES, impostorLastChance = false)
         val voting = votingWith("Ana", "Bruno", "Carla", "Dani", config = config)
         val impostor = voting.round.impostorIds.single()
         val (c1, c2, c3) = voting.session.players.map { it.id }.filter { it != impostor }
@@ -116,7 +116,7 @@ class GameReducerTest {
 
     @Test
     fun `tras la ultima ronda se pasa al resumen final y la revancha reinicia marcador`() {
-        val config = GameConfig(totalRounds = 1)
+        val config = GameConfig(totalRounds = 1, impostorLastChance = false)
         val voting = votingWith("Ana", "Bruno", "Carla", config = config)
         val impostor = voting.round.impostorIds.single()
         val result = castAll(voting) { voter ->
@@ -133,9 +133,95 @@ class GameReducerTest {
         assertEquals(summary.session.players.map { it.name }, rematch.session.players.map { it.name })
     }
 
+    @Test
+    fun `ultima oportunidad ofrece 4 opciones distintas con la palabra correcta`() {
+        val guess = caughtImpostor()
+        assertEquals(GameConfig.GUESS_OPTIONS, guess.options.size)
+        assertEquals(guess.options.size, guess.options.toSet().size)
+        assertTrue(guess.round.word.word in guess.options)
+        assertEquals(guess.round.impostorIds.single(), guess.impostorId)
+        reducer.reduce(guess, GameAction.GuessWord("no-es-una-opcion")).assertInvalid()
+    }
+
+    @Test
+    fun `si el impostor acierta la palabra roba la ronda`() {
+        val guess = caughtImpostor()
+        val result = reducer.reduce(guess, GameAction.GuessWord(guess.round.word.word)).valid() as GameState.RoundResult
+        val scoring = ScoringRules()
+
+        assertEquals(Team.IMPOSTORS, result.outcome.winner)
+        assertEquals(scoring.impostorSurvives + scoring.impostorGuessBonus, result.outcome.pointsAwarded[guess.impostorId])
+        // Los civiles conservan su bonus individual por haber votado bien.
+        val civilians = guess.session.players.map { it.id }.filter { it != guess.impostorId }
+        civilians.forEach { assertEquals(scoring.correctVoteBonus, result.outcome.pointsAwarded[it]) }
+    }
+
+    @Test
+    fun `si el impostor falla la palabra ganan los civiles`() {
+        val guess = caughtImpostor()
+        val wrong = guess.options.first { it != guess.round.word.word }
+        val outcome = (reducer.reduce(guess, GameAction.GuessWord(wrong)).valid() as GameState.RoundResult).outcome
+
+        assertEquals(Team.CIVILIANS, outcome.winner)
+        assertEquals(wrong, outcome.impostorGuess)
+        assertEquals(0, outcome.pointsAwarded[guess.impostorId])
+    }
+
+    @Test
+    fun `adivinar ignora mayusculas y tildes`() {
+        assertTrue(GameRules.isCorrectGuess("  PINGUINO ", "Pingüino"))
+        assertTrue(GameRules.isCorrectGuess("futbol", "Fútbol"))
+        assertFalse(GameRules.isCorrectGuess(null, "Fútbol"))
+        assertFalse(GameRules.isCorrectGuess("pádel", "Fútbol"))
+    }
+
+    @Test
+    fun `el turno de pista rota empezando por el jugador inicial`() {
+        val reveal = reducer.reduce(reducer.lobbyWith("Ana", "Bruno", "Carla"), GameAction.StartGame)
+            .valid() as GameState.RoleReveal
+        var clue = reducer.revealAll(reveal)
+        assertEquals(clue.round.startingPlayerId, clue.currentSpeaker.id)
+
+        repeat(3) { clue = reducer.reduce(clue, GameAction.NextSpeaker).valid() as GameState.TurnOrClue }
+        // Tras una vuelta completa vuelve a hablar el primero, en la vuelta 2.
+        assertEquals(clue.round.startingPlayerId, clue.currentSpeaker.id)
+        assertEquals(2, clue.lap)
+    }
+
+    @Test
+    fun `el filtro de categorias limita las palabras y valida mazo vacio`() {
+        val onlySport = GameConfig(categories = setOf("Deporte"))
+        val reveal = reducer.reduce(reducer.lobbyWith("Ana", "Bruno", "Carla", config = onlySport), GameAction.StartGame)
+            .valid() as GameState.RoleReveal
+        assertEquals("Deporte", reveal.round.word.category)
+
+        val none = GameConfig(categories = setOf("Categoría inexistente"))
+        reducer.reduce(reducer.lobbyWith("Ana", "Bruno", "Carla", config = none), GameAction.StartGame).assertInvalid()
+    }
+
+    @Test
+    fun `no se repiten palabras hasta agotar el mazo`() {
+        val config = GameConfig(categories = setOf("Deporte"), totalRounds = 20, impostorLastChance = false)
+        var state: GameState = reducer.reduce(reducer.lobbyWith("Ana", "Bruno", "Carla", config = config), GameAction.StartGame).valid()
+        val seen = mutableListOf<String>()
+        val deckSize = (state as GameState.RoleReveal).session.playableDeck.size
+        repeat(deckSize) {
+            val reveal = state as GameState.RoleReveal
+            seen += reveal.round.word.word
+            val voting = reducer.reduce(reducer.revealAll(reveal), GameAction.GoToVoting).valid() as GameState.Voting
+            val result = castAllRaw(voting) { voter -> voting.candidatesFor(voter).first().id }
+            state = reducer.reduce(result, GameAction.NextRound).valid()
+        }
+        assertEquals(deckSize, seen.toSet().size)
+    }
+
     // ------------------------------------------------------------------ helpers
 
-    private fun votingWith(vararg names: String, config: GameConfig = GameConfig()): GameState.Voting {
+    /** Por defecto sin "última oportunidad" para probar la puntuación base de forma aislada. */
+    private fun votingWith(
+        vararg names: String,
+        config: GameConfig = GameConfig(impostorLastChance = false),
+    ): GameState.Voting {
         val reveal = reducer.reduce(reducer.lobbyWith(*names, config = config), GameAction.StartGame)
             .valid() as GameState.RoleReveal
         val clue = reducer.revealAll(reveal)
@@ -143,11 +229,22 @@ class GameReducerTest {
     }
 
     /** Emite los votos en orden de turno usando [choose] (voterId -> targetId). */
-    private fun castAll(voting: GameState.Voting, choose: (String) -> String): GameState.RoundResult {
+    private fun castAll(voting: GameState.Voting, choose: (String) -> String): GameState.RoundResult =
+        castAllRaw(voting, choose) as GameState.RoundResult
+
+    private fun castAllRaw(voting: GameState.Voting, choose: (String) -> String): GameState {
         var state: GameState = voting
         voting.session.players.forEach { voter ->
             state = reducer.reduce(state, GameAction.CastVote(voter.id, choose(voter.id))).valid()
         }
-        return state as GameState.RoundResult
+        return state
+    }
+
+    /** Todos votan al impostor (y él a otro): con última oportunidad activa acaba en ImpostorGuess. */
+    private fun caughtImpostor(): GameState.ImpostorGuess {
+        val voting = votingWith("Ana", "Bruno", "Carla", "Dani", config = GameConfig(impostorLastChance = true))
+        val impostor = voting.round.impostorIds.single()
+        val someone = voting.session.players.first { it.id != impostor }.id
+        return castAllRaw(voting) { voter -> if (voter == impostor) someone else impostor } as GameState.ImpostorGuess
     }
 }

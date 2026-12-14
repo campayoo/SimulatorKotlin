@@ -1,6 +1,7 @@
 package com.campayo.infiltrado.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -15,11 +16,14 @@ import com.campayo.infiltrado.domain.GameEvent
 import com.campayo.infiltrado.domain.GamePreset
 import com.campayo.infiltrado.domain.GameState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -39,9 +43,12 @@ class GameViewModel(
 
     private val presetStore: PresetStore = FilePresetStore(File(application.filesDir, "presets"))
 
+    /** Último lobby usado: al abrir la app el grupo y las reglas siguen ahí. */
+    private val lastLobbyFile = File(application.filesDir, "last_lobby.json")
+
     private val engine = GameEngine(
         scope = viewModelScope,
-        initialState = restoreState() ?: DefaultContent.lobby(),
+        initialState = restoreState() ?: loadLastLobby() ?: DefaultContent.lobby(),
     )
 
     val state: StateFlow<GameState> = engine.state
@@ -49,6 +56,10 @@ class GameViewModel(
 
     private val _savedPresets = MutableStateFlow<List<GamePreset>>(emptyList())
     val savedPresets: StateFlow<List<GamePreset>> = _savedPresets.asStateFlow()
+
+    /** Mensajes informativos para el snackbar (importar/exportar...). */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     init {
         refreshPresets()
@@ -60,6 +71,13 @@ class GameViewModel(
                         old.timer.isRunning == new.timer.isRunning
                 }
                 .collect { savedStateHandle[KEY_STATE] = GameJson.encodeState(it) }
+        }
+        viewModelScope.launch {
+            engine.state.filterIsInstance<GameState.Lobby>().distinctUntilChanged().collect { lobby ->
+                withContext(Dispatchers.IO) {
+                    runCatching { lastLobbyFile.writeText(GameJson.encodeState(lobby)) }
+                }
+            }
         }
     }
 
@@ -80,6 +98,40 @@ class GameViewModel(
         viewModelScope.launch {
             withContext(Dispatchers.IO) { presetStore.delete(name) }
             refreshPresets()
+        }
+    }
+
+    /** Importa un preset desde un .json elegido con el selector de archivos, lo guarda y lo carga. */
+    fun importPreset(uri: Uri) {
+        viewModelScope.launch {
+            val preset = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.bufferedReader()?.use { it.readText() }
+                        ?: error("No se pudo leer el archivo")
+                    GameJson.decodePreset(text).also(presetStore::save)
+                }
+            }
+            preset.onSuccess {
+                engine.dispatch(GameAction.LoadPreset(it))
+                refreshPresets()
+                _messages.tryEmit("Preset «${it.name}» importado")
+            }.onFailure { _messages.tryEmit("Ese archivo no es un preset válido") }
+        }
+    }
+
+    /** Exporta el lobby actual como preset .json al destino elegido por el usuario. */
+    fun exportPreset(uri: Uri, name: String) {
+        val lobby = state.value as? GameState.Lobby ?: return
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use {
+                        it.write(GameJson.encodePreset(lobby.toPreset(name)))
+                    } ?: error("No se pudo escribir")
+                }.isSuccess
+            }
+            _messages.tryEmit(if (ok) "Preset exportado" else "No se pudo exportar el preset")
         }
     }
 
@@ -105,6 +157,17 @@ class GameViewModel(
             is GameState.RoleReveal -> restored.copy(isCardVisible = false)
             is GameState.TurnOrClue -> restored.copy(timer = restored.timer.copy(isRunning = false))
             else -> restored
+        }
+    }
+
+    private fun loadLastLobby(): GameState.Lobby? = runCatching {
+        GameJson.decodeState(lastLobbyFile.readText()) as GameState.Lobby
+    }.getOrNull()?.let { lobby ->
+        // Si el mazo de serie ha crecido en una versión nueva, se usa el actual.
+        if (lobby.presetName == DefaultContent.PRESET_NAME) {
+            lobby.copy(deck = DefaultContent.words, challenges = DefaultContent.challenges)
+        } else {
+            lobby
         }
     }
 

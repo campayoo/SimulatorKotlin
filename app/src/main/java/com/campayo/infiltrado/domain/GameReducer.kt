@@ -1,6 +1,7 @@
 package com.campayo.infiltrado.domain
 
 import com.campayo.infiltrado.domain.GameState.FinalSummary
+import com.campayo.infiltrado.domain.GameState.ImpostorGuess
 import com.campayo.infiltrado.domain.GameState.InGame
 import com.campayo.infiltrado.domain.GameState.Lobby
 import com.campayo.infiltrado.domain.GameState.RoleReveal
@@ -32,6 +33,7 @@ class GameReducer(
             is RoleReveal -> reduceRoleReveal(state, action)
             is TurnOrClue -> reduceClue(state, action)
             is Voting -> reduceVoting(state, action)
+            is ImpostorGuess -> reduceGuess(state, action)
             is RoundResult -> reduceRoundResult(state, action)
             is FinalSummary -> reduceFinalSummary(state, action)
         }
@@ -73,15 +75,18 @@ class GameReducer(
                 .distinctBy(String::lowercase)
                 .take(GameConfig.MAX_PLAYERS)
                 .map { Player(id = newId(), name = it) }
+            val deck = preset.words.ifEmpty { state.deck }
             val config = preset.config.copy(
                 impostorCount = preset.config.impostorCount.coerceIn(1, GameConfig.maxImpostorsFor(players.size)),
+                // Se descartan categorías que no existen en el mazo cargado.
+                categories = preset.config.categories.intersect(deck.categoryNames().toSet()),
             )
             valid(
                 Lobby(
                     players = players,
                     config = config,
                     presetName = preset.name,
-                    deck = preset.words.ifEmpty { state.deck },
+                    deck = deck,
                     challenges = preset.challenges.ifEmpty { state.challenges },
                 ),
             )
@@ -92,7 +97,8 @@ class GameReducer(
                 invalid("Hacen falta al menos ${GameConfig.MIN_PLAYERS} jugadores")
             state.config.impostorCount * 2 >= state.players.size ->
                 invalid("Demasiados impostores para ${state.players.size} jugadores")
-            state.deck.isEmpty() -> invalid("El mazo de palabras está vacío")
+            state.deck.filterByCategories(state.config.categories).isEmpty() ->
+                invalid("No hay palabras en las categorías elegidas")
             else -> {
                 val session = Session(
                     players = state.players.map { it.copy(score = 0) },
@@ -171,6 +177,8 @@ class GameReducer(
             else -> valid(state.copy(timer = state.timer.copy(isRunning = true)))
         }
 
+        GameAction.NextSpeaker -> valid(state.copy(turn = state.turn + 1))
+
         GameAction.GoToVoting -> valid(Voting(state.session, state.round))
 
         else -> rejected(state, action)
@@ -193,14 +201,53 @@ class GameReducer(
                 invalid("No puedes votarte a ti mismo")
             else -> {
                 val votes = state.votes + (action.voterId to action.targetId)
-                if (votes.size < players.size) {
-                    valid(state.copy(votes = votes, currentVoterIndex = state.currentVoterIndex + 1))
-                } else {
-                    val (session, outcome) = GameRules.resolveRound(state.session, state.round, votes)
-                    valid(RoundResult(session, outcome), listOf(GameEvent.RoundResolved(outcome)))
+                val eliminated = GameRules.resolveElimination(votes).eliminatedId
+                when {
+                    votes.size < players.size ->
+                        valid(state.copy(votes = votes, currentVoterIndex = state.currentVoterIndex + 1))
+                    // Pillado un impostor y la regla está activa: antes de cerrar, su última oportunidad.
+                    state.session.config.impostorLastChance && eliminated != null &&
+                        eliminated in state.round.impostorIds ->
+                        valid(
+                            ImpostorGuess(
+                                session = state.session,
+                                round = state.round,
+                                votes = votes,
+                                impostorId = eliminated,
+                                options = guessOptions(state.session, state.round.word),
+                            ),
+                        )
+                    else -> resolve(state.session, state.round, votes, guess = null)
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- ImpostorGuess
+
+    private fun reduceGuess(state: ImpostorGuess, action: GameAction): Transition = when (action) {
+        is GameAction.GuessWord ->
+            if (action.word !in state.options) invalid("Elige una de las opciones")
+            else resolve(state.session, state.round, state.votes, guess = action.word)
+
+        else -> rejected(state, action)
+    }
+
+    private fun resolve(session: Session, round: RoundSetup, votes: Map<String, String>, guess: String?): Transition {
+        val (updated, outcome) = GameRules.resolveRound(session, round, votes, guess)
+        return valid(RoundResult(updated, outcome), listOf(GameEvent.RoundResolved(outcome)))
+    }
+
+    /**
+     * La palabra correcta + señuelos. Se priorizan palabras de la MISMA categoría para que acertar
+     * dependa de haber escuchado bien las pistas y no de descartar categorías.
+     */
+    private fun guessOptions(session: Session, word: WordCard): List<String> {
+        val others = session.deck.filter { it.word != word.word }
+        val sameCategory = others.filter { it.category == word.category }.shuffled(random)
+        val rest = others.filter { it.category != word.category }.shuffled(random)
+        val decoys = (sameCategory + rest).map { it.word }.distinct().take(GameConfig.GUESS_OPTIONS - 1)
+        return (decoys + word.word).shuffled(random)
     }
 
     // ---------------------------------------------------------------- RoundResult / FinalSummary
@@ -231,14 +278,12 @@ class GameReducer(
     // ---------------------------------------------------------------- Helpers
 
     private fun startRound(session: Session, number: Int): RoleReveal {
-        val pool = session.deck.filterNot { it.word in session.usedWords }
-            .ifEmpty { session.deck } // mazo agotado: se recicla
-        val word = pool.random(random)
-        val usedWords = if (pool.size == session.deck.size && word.word in session.usedWords) {
-            setOf(word.word)
-        } else {
-            session.usedWords + word.word
-        }
+        val deck = session.playableDeck.ifEmpty { session.deck }
+        val unused = deck.filterNot { it.word in session.usedWords }
+        // Mazo agotado: se recicla entero (y se reinicia el registro de palabras usadas).
+        val recycled = unused.isEmpty()
+        val word = (if (recycled) deck else unused).random(random)
+        val usedWords = if (recycled) setOf(word.word) else session.usedWords + word.word
 
         val impostorIds = session.players.shuffled(random)
             .take(session.config.impostorCount)

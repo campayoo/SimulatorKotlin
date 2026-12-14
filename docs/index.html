@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infiltrado · juego de deducción social para Android</title>
+<meta name="description" content="Juego party para jugar en grupo con un solo móvil: todos saben la palabra secreta menos el impostor. Descarga el APK gratis.">
+<meta property="og:title" content="Infiltrado: uno de vosotros no sabe la palabra">
+<meta property="og:description" content="Juego party pass-and-play para Android, hecho con Kotlin y Jetpack Compose.">
+<meta property="og:image" content="screens/og.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #EEF0FB;
+    --ink: #1A1F4A;
+    --ink-soft: #4A5080;
+    --civil: #3A4BCB;
+    --impostor: #E5484D;
+    --sun: #FFC94D;
+    --white: #FFFFFF;
+    --display: "Bricolage Grotesque", system-ui, sans-serif;
+    --body: "Atkinson Hyperlegible", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 1.0625rem/1.6 var(--body);
+  }
+  a { color: var(--civil); }
+  :focus-visible { outline: 3px solid var(--civil); outline-offset: 3px; border-radius: 6px; }
+  .wrap { width: min(1120px, 100% - 3rem); margin-inline: auto; }
+
+  /* ---------- Cabecera ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 0; }
+  .brand { display: flex; align-items: center; gap: .6rem; font: 800 1.35rem/1 var(--display); text-decoration: none; color: var(--ink); }
+  .brand img { width: 36px; height: 36px; border-radius: 10px; }
+  .top nav { display: flex; gap: 1.5rem; }
+  .top nav a { color: var(--ink-soft); text-decoration: none; font-weight: 700; }
+  .top nav a:hover { color: var(--ink); }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    display: grid;
+    grid-template-columns: 1.15fr .85fr;
+    gap: 3rem;
+    align-items: center;
+    padding: 3.5rem 0 5rem;
+  }
+  .hero h1 {
+    font: 800 clamp(2.6rem, 6.2vw, 5rem)/.98 var(--display);
+    letter-spacing: -.035em;
+    margin: 0 0 1.25rem;
+  }
+  .hero p.lead { font-size: 1.25rem; color: var(--ink-soft); max-width: 34ch; margin: 0 0 2rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .9rem; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .55rem;
+    padding: .95rem 1.4rem; border-radius: 999px;
+    font: 700 1.05rem/1 var(--body); text-decoration: none;
+  }
+  .btn-download { background: var(--sun); color: var(--ink); box-shadow: 0 3px 0 var(--ink); }
+  .btn-download:hover { transform: translateY(-1px); box-shadow: 0 4px 0 var(--ink); }
+  .btn-download:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+  .btn-ghost { color: var(--ink); border: 2px solid var(--ink); }
+  .fineprint { font-size: .9rem; color: var(--ink-soft); margin-top: 1rem; }
+
+  /* ---------- Carta secreta (demo interactiva) ---------- */
+  .deal { display: grid; justify-items: center; gap: 1rem; }
+  .pass { font: 500 1.05rem var(--display); color: var(--ink-soft); margin: 0; min-height: 1.6em; text-align: center; }
+  .card {
+    width: min(320px, 78vw);
+    aspect-ratio: 5 / 7;
+    perspective: 1200px;
+    border: 0; padding: 0; background: none; cursor: pointer;
+  }
+  .card-inner {
+    position: relative; width: 100%; height: 100%;
+    transition: transform .6s cubic-bezier(.2,.8,.2,1);
+    transform-style: preserve-3d;
+  }
+  .card.is-open .card-inner { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0;
+    border-radius: 22px;
+    backface-visibility: hidden;
+    display: grid; place-content: center; text-align: center; gap: .75rem;
+    padding: 1.5rem;
+    border: 3px solid var(--ink);
+    box-shadow: 8px 8px 0 var(--ink);
+  }
+  .face-back {
+    background:
+      radial-gradient(circle at 50% 50%, transparent 38%, rgba(255,255,255,.07) 39% 40%, transparent 41%),
+      repeating-linear-gradient(45deg, #2F3FB8 0 14px, var(--civil) 14px 28px);
+    color: var(--white);
+  }
+  .face-back svg { width: 120px; margin-inline: auto; }
+  .face-back span { font: 800 1.2rem var(--display); }
+  .face-front { transform: rotateY(180deg); background: var(--white); }
+  .face-front .role { font: 800 1.05rem var(--display); }
+  .face-front .word { font: 800 clamp(2.2rem, 5vw, 3rem)/1 var(--display); letter-spacing: -.02em; }
+  .face-front .meta { color: var(--ink-soft); font-size: .95rem; }
+  .card[data-role="civil"] .role, .card[data-role="civil"] .word { color: var(--civil); }
+  .card[data-role="impostor"] .face-front { background: #FFF1F1; }
+  .card[data-role="impostor"] .role, .card[data-role="impostor"] .word { color: var(--impostor); }
+  .hint { font-size: .9rem; color: var(--ink-soft); }
+
+  /* ---------- Secciones ---------- */
+  section { padding: 4.5rem 0; }
+  h2 { font: 800 clamp(2rem, 4vw, 3rem)/1.05 var(--display); letter-spacing: -.025em; margin: 0 0 1rem; }
+  .section-lead { color: var(--ink-soft); max-width: 60ch; margin: 0 0 2.5rem; font-size: 1.15rem; }
+
+  /* Cómo se juega: es una secuencia real, por eso va numerada. */
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; counter-reset: step; }
+  .steps li { counter-increment: step; border-top: 3px solid var(--ink); padding-top: 1rem; }
+  .steps li::before {
+    content: counter(step);
+    display: block; font: 800 3.25rem/1 var(--display); color: var(--civil); margin-bottom: .5rem;
+  }
+  .steps h3 { font: 800 1.3rem var(--display); margin: 0 0 .35rem; }
+  .steps p { margin: 0; color: var(--ink-soft); }
+
+  /* Capturas */
+  .shots { display: flex; gap: 1.5rem; overflow-x: auto; padding: .5rem .25rem 1.5rem; scroll-snap-type: x mandatory; }
+  .shots figure { margin: 0; flex: 0 0 auto; scroll-snap-align: start; }
+  .shots img { display: block; width: 230px; height: auto; border-radius: 26px; border: 3px solid var(--ink); background: var(--white); }
+  .shots figcaption { margin-top: .6rem; font-weight: 700; }
+
+  /* Reglas */
+  .rules { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem 3rem; }
+  .rule { padding: 1.1rem 0; border-bottom: 2px solid rgba(26,31,74,.12); }
+  .rule h3 { font: 800 1.2rem var(--display); margin: 0 0 .25rem; }
+  .rule p { margin: 0; color: var(--ink-soft); }
+  .tag { display: inline-block; font-size: .85rem; font-weight: 700; padding: .1rem .55rem; border-radius: 999px; background: var(--white); border: 2px solid var(--ink); margin-left: .35rem; vertical-align: .15em; }
+
+  /* Desarrolladores */
+  .dev { background: var(--ink); color: var(--white); border-radius: 28px; padding: clamp(2rem, 5vw, 3.5rem); }
+  .dev h2 { color: var(--white); }
+  .dev p { color: #C9CCF0; max-width: 62ch; }
+  .dev a { color: var(--sun); }
+  .stack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin: 2rem 0; }
+  .stack h3 { font: 800 1.1rem var(--display); margin: 0 0 .3rem; color: var(--white); }
+  .stack p { margin: 0; font-size: .98rem; }
+  pre.flow {
+    margin: 0; padding: 1.25rem; border-radius: 16px; background: #252B5E; color: #E3E5FF;
+    overflow-x: auto; font: .92rem/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+
+  footer { padding: 3rem 0 4rem; color: var(--ink-soft); font-size: .95rem; }
+
+  @media (max-width: 880px) {
+    .hero { grid-template-columns: 1fr; padding-top: 1.5rem; }
+    .deal { order: -1; }
+    .steps { grid-template-columns: repeat(2, 1fr); }
+    .rules, .stack { grid-template-columns: 1fr; }
+    .top nav { display: none; }
+  }
+  @media (max-width: 520px) { .steps { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .card-inner { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="#"><img src="icon.svg" alt="">Infiltrado</a>
+  <nav aria-label="Secciones">
+    <a href="#como-se-juega">Cómo se juega</a>
+    <a href="#reglas">Reglas</a>
+    <a href="#codigo">Código</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <h1>Uno de vosotros no sabe la palabra.</h1>
+      <p class="lead">Un juego de pistas, faroles y votaciones para jugar en grupo con un solo móvil que va pasando de mano en mano.</p>
+      <div class="actions">
+        <a class="btn btn-download" href="infiltrado.apk" download>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4l3.3 3.3V4a1 1 0 0 1 1-1Zm-7 15a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z"/></svg>
+          Descargar APK
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/campayoo/SimulatorKotlin">Ver en GitHub</a>
+      </div>
+      <p class="fineprint">Gratis y sin anuncios. Android 8.0 o superior. Para instalarlo, permite las apps de origen desconocido.</p>
+    </div>
+
+    <div class="deal">
+      <p class="pass" id="pass" aria-live="polite">Pasa el móvil a Lucía</p>
+      <button class="card" id="card" type="button" aria-label="Ver la carta secreta">
+        <div class="card-inner">
+          <div class="face face-back">
+            <svg viewBox="20 30 68 46" aria-hidden="true"><path fill="#fff" d="M26,52 C26,42 35,38 44,40 C48,41 51,43 54,43 C57,43 60,41 64,40 C73,38 82,42 82,52 C82,62 75,67 68,66 C62,65 58,60 54,60 C50,60 46,65 40,66 C33,67 26,62 26,52 Z"/><path fill="#3A4BCB" d="M33,52 a7.5,5 0 1,0 15,0 a7.5,5 0 1,0 -15,0 Z M60,52 a7.5,5 0 1,0 15,0 a7.5,5 0 1,0 -15,0 Z"/></svg>
+            <span>Toca para ver tu carta</span>
+          </div>
+          <div class="face face-front">
+            <span class="role" id="role">Eres civil</span>
+            <span class="word" id="word">Paella</span>
+            <span class="meta" id="meta">Categoría: Comida</span>
+          </div>
+        </div>
+      </button>
+      <p class="hint">Vuelve a tocarla para ocultarla y pasar al siguiente.</p>
+    </div>
+  </div>
+
+  <section id="como-se-juega">
+    <div class="wrap">
+      <h2>Cómo se juega</h2>
+      <p class="section-lead">Una ronda dura unos cinco minutos. Hacen falta de 3 a 12 personas y un solo móvil.</p>
+      <ol class="steps">
+        <li><h3>Mirad vuestras cartas</h3><p>El móvil pasa de mano en mano. Los civiles ven la palabra secreta y el impostor solo ve la categoría.</p></li>
+        <li><h3>Dad una pista</h3><p>Por turnos y contra reloj, cada uno dice algo sobre la palabra sin desvelarla. El impostor tiene que disimular.</p></li>
+        <li><h3>Votad</h3><p>Cada jugador vota en secreto a quien cree que es el impostor. El más votado queda expulsado.</p></li>
+        <li><h3>Última oportunidad</h3><p>Si pilláis al impostor, aún puede robar la ronda si adivina la palabra entre cuatro opciones.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="capturas" hidden>
+    <div class="wrap">
+      <h2>Así se ve</h2>
+      <div class="shots" id="shots"></div>
+    </div>
+  </section>
+
+  <section id="reglas">
+    <div class="wrap">
+      <h2>Reglas a vuestra medida</h2>
+      <p class="section-lead">Todo se ajusta en el lobby antes de empezar, y podéis guardar vuestra configuración como preset.</p>
+      <div class="rules">
+        <div class="rule"><h3>144 palabras en 12 categorías</h3><p>Comida, lugares, deporte, música… Elige solo las categorías que os apetezcan.</p></div>
+        <div class="rule"><h3>Pistas para el impostor <span class="tag">opcional</span></h3><p>Una ayuda vaga para que no vaya totalmente a ciegas.</p></div>
+        <div class="rule"><h3>Retos individuales</h3><p>"Tu pista debe tener tres palabras", "dila susurrando"… Una capa extra de caos.</p></div>
+        <div class="rule"><h3>Temporizador ajustable</h3><p>De 15 segundos a 10 minutos, con pausa. Al acabar el tiempo se pasa a votar.</p></div>
+        <div class="rule"><h3>Empates</h3><p>Decidid si en caso de empate se escapa el impostor o la ronda queda nula.</p></div>
+        <div class="rule"><h3>Presets en JSON</h3><p>Guarda tu grupo y tus reglas, y comparte o importa mazos de palabras propios.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="codigo">
+    <div class="wrap dev">
+      <h2>Por dentro</h2>
+      <p>Es un proyecto de portfolio de Pablo Campayo, estudiante de 2.º de DAM. Toda la partida es una máquina de estados explícita. La interfaz solo pinta el estado y nunca decide las reglas.</p>
+      <div class="stack">
+        <div><h3>Kotlin + Compose</h3><p>Material 3, una pantalla por estado y un <code>when</code> exhaustivo sobre una <code>sealed interface</code>.</p></div>
+        <div><h3>Coroutines</h3><p>El temporizador es un <code>Job</code> cancelable dentro del motor. Mide el tiempo real, así que no se desajusta ni se pierde tiempo durante una pausa.</p></div>
+        <div><h3>Serialization y tests</h3><p>Presets, historial y la partida entera en JSON. Tests unitarios con tiempo virtual y tests de UI en el emulador.</p></div>
+      </div>
+      <pre class="flow" aria-label="Diagrama de estados">Lobby → RoleReveal → TurnOrClue → Voting → (ImpostorGuess) → RoundResult → FinalSummary
+                                                                      ↑__________ siguiente ronda ___|</pre>
+      <p style="margin-top:1.5rem"><a href="https://github.com/campayoo/SimulatorKotlin">Código fuente y README en GitHub</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  Hecho por <a href="https://github.com/campayoo">Pablo Campayo Viñes</a> · Torrent (Valencia), 2026
+</footer>
+
+<script>
+  // Demo del revelado: cada vez que se oculta la carta, "pasa" al siguiente jugador con un rol nuevo.
+  const players = ["Lucía", "Marcos", "Irene", "Pablo"];
+  const deck = [
+    ["Paella", "Comida", "Se comparte en el centro"], ["Aeropuerto", "Lugares", "Se hacen colas"],
+    ["Pingüino", "Animales", "Le gusta el frío"], ["Fallas", "Fiestas", "Hay fuego"],
+    ["Guitarra", "Música", "Cuerdas"], ["Pádel", "Deporte", "Tiene paredes"],
+  ];
+  const card = document.getElementById("card");
+  const pass = document.getElementById("pass");
+  const role = document.getElementById("role");
+  const word = document.getElementById("word");
+  const meta = document.getElementById("meta");
+  let turn = 0;
+
+  function deal() {
+    const [w, cat, hint] = deck[turn % deck.length];
+    const impostor = turn % 4 === 2; // la tercera carta del ciclo es la del impostor
+    card.dataset.role = impostor ? "impostor" : "civil";
+    role.textContent = impostor ? "Eres el impostor" : "Eres civil";
+    word.textContent = impostor ? "???" : w;
+    meta.textContent = impostor ? `Categoría: ${cat} · Pista: ${hint}` : `Categoría: ${cat}`;
+    pass.textContent = `Pasa el móvil a ${players[turn % players.length]}`;
+  }
+
+  card.addEventListener("click", () => {
+    const opening = !card.classList.contains("is-open");
+    card.classList.toggle("is-open", opening);
+    card.setAttribute("aria-label", opening ? "Ocultar la carta y pasar" : "Ver la carta secreta");
+    if (!opening) { turn++; setTimeout(deal, 350); }
+  });
+  deal();
+
+  // Las capturas se añaden solas si existen (screens/1.png, 2.png...).
+  const captions = ["Lobby", "Tu carta", "Pistas", "Votación", "Resultado", "Clasificación"];
+  const shots = document.getElementById("shots");
+  captions.forEach((c, i) => {
+    const img = new Image();
+    img.onload = () => {
+      const fig = document.createElement("figure");
+      img.alt = `Captura: ${c}`; img.width = 230; img.loading = "lazy";
+      fig.append(img, Object.assign(document.createElement("figcaption"), { textContent: c }));
+      shots.append(fig);
+      document.getElementById("capturas").hidden = false;
+    };
+    img.src = `screens/${i + 1}.png`;
+  });
+</script>
+</body>
+</html>

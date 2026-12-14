@@ -1,8 +1,15 @@
 package com.campayo.infiltrado.ui.screens
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,38 +33,63 @@ fun CluePhaseScreen(state: GameState.TurnOrClue, onAction: (GameAction) -> Unit)
 
     ScreenColumn {
         Text("Categoría: ${state.round.word.category}", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Empieza ${state.session.playerName(state.round.startingPlayerId)} y seguid en orden.",
-            style = MaterialTheme.typography.bodyLarge,
-        )
 
         Box(contentAlignment = Alignment.Center) {
             CircularProgressIndicator(
                 progress = { timer.fractionRemaining },
-                modifier = Modifier.size(220.dp),
+                modifier = Modifier.size(200.dp),
                 color = timerColor,
                 strokeWidth = 10.dp,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    formatMillis(timer.remainingMillis),
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = timerColor,
+                )
+                when {
+                    timer.isExpired -> Text("¡Tiempo!", color = MaterialTheme.colorScheme.error)
+                    !timer.isRunning -> Text("En pausa")
+                }
+            }
+        }
+
+        SpeakerCard(state, onNext = { onAction(GameAction.NextSpeaker) })
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            if (!timer.isExpired) {
+                Box(Modifier.weight(1f)) {
+                    SecondaryAction(
+                        text = if (timer.isRunning) "Pausar" else "Reanudar",
+                        onClick = { onAction(if (timer.isRunning) GameAction.PauseTimer else GameAction.ResumeTimer) },
+                    )
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                PrimaryAction("Votar", onClick = { onAction(GameAction.GoToVoting) })
+            }
+        }
+    }
+}
+
+/** Quién da la pista ahora y quién va después. Es solo una guía: el grupo puede saltarla. */
+@Composable
+private fun SpeakerCard(state: GameState.TurnOrClue, onNext: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("Vuelta ${state.lap} · da su pista", style = MaterialTheme.typography.labelLarge)
             Text(
-                formatMillis(timer.remainingMillis),
-                style = MaterialTheme.typography.displayLarge,
+                state.currentSpeaker.name,
+                style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = timerColor,
             )
+            FilledTonalButton(onClick = onNext) { Text("Siguiente: ${state.nextSpeaker.name}") }
         }
-
-        when {
-            timer.isExpired -> Text("¡Se acabó el tiempo!", style = MaterialTheme.typography.titleLarge)
-            !timer.isRunning -> Text("En pausa", style = MaterialTheme.typography.titleLarge)
-        }
-
-        if (!timer.isExpired) {
-            SecondaryAction(
-                text = if (timer.isRunning) "Pausar" else "Reanudar",
-                onClick = { onAction(if (timer.isRunning) GameAction.PauseTimer else GameAction.ResumeTimer) },
-            )
-        }
-        PrimaryAction("Ir a la votación", onClick = { onAction(GameAction.GoToVoting) })
     }
 }

@@ -81,6 +81,8 @@ data class ScoringRules(
     val correctVoteBonus: Int = 1,
     /** Puntos para cada impostor si sobrevive a la votación. */
     val impostorSurvives: Int = 3,
+    /** Extra para el impostor pillado que acierta la palabra en su última oportunidad. */
+    val impostorGuessBonus: Int = 1,
 )
 
 @Serializable
@@ -94,6 +96,13 @@ data class GameConfig(
     /** Si el tiempo llega a 0, se pasa solo a la votación. Si es false, el grupo decide cuándo. */
     val autoVoteOnTimeout: Boolean = true,
     val tieBreak: TieBreakRule = TieBreakRule.IMPOSTOR_ESCAPES,
+    /**
+     * Última oportunidad: si expulsan a un impostor, puede intentar adivinar la palabra entre 4 opciones.
+     * Si acierta, "roba" la ronda: ganan los impostores (y él cobra [ScoringRules.impostorGuessBonus]).
+     */
+    val impostorLastChance: Boolean = true,
+    /** Categorías del mazo que entran en juego. Vacío = todas. */
+    val categories: Set<String> = emptySet(),
     val scoring: ScoringRules = ScoringRules(),
 ) {
     companion object {
@@ -101,6 +110,8 @@ data class GameConfig(
         const val MAX_PLAYERS = 12
         val CLUE_SECONDS_RANGE = 15..600
         val ROUNDS_RANGE = 1..20
+
+        const val GUESS_OPTIONS = 4
 
         /** Siempre debe haber más civiles que impostores. */
         fun maxImpostorsFor(playerCount: Int): Int = ((playerCount - 1) / 2).coerceAtLeast(1)
@@ -140,6 +151,8 @@ data class RoundOutcome(
     /** playerId -> puntos ganados en esta ronda */
     val pointsAwarded: Map<String, Int>,
     val explanation: String,
+    /** Palabra que dijo el impostor expulsado en su última oportunidad (null si no la hubo). */
+    val impostorGuess: String? = null,
 )
 
 @Serializable
@@ -175,6 +188,10 @@ data class Session(
 ) {
     fun playerName(id: String?): String = players.firstOrNull { it.id == id }?.name ?: "—"
 
+    /** Mazo efectivo según las categorías elegidas (si el filtro deja el mazo vacío, se usa entero). */
+    val playableDeck: List<WordCard>
+        get() = deck.filterByCategories(config.categories)
+
     val ranking: List<Player>
         get() = players.sortedWith(compareByDescending<Player> { it.score }.thenBy { it.name.lowercase() })
 }
@@ -188,3 +205,8 @@ data class GamePreset(
     val words: List<WordCard> = emptyList(),
     val challenges: List<Challenge> = emptyList(),
 )
+
+fun List<WordCard>.filterByCategories(categories: Set<String>): List<WordCard> =
+    if (categories.isEmpty()) this else filter { it.category in categories }
+
+fun List<WordCard>.categoryNames(): List<String> = map { it.category }.distinct().sorted()

@@ -39,6 +39,9 @@ fun RoundResultScreen(state: GameState.RoundResult, onAction: (GameAction) -> Un
             fontWeight = FontWeight.Bold,
         )
         Text(outcome.explanation, textAlign = TextAlign.Center)
+        outcome.impostorGuess?.let { guess ->
+            Text("Última oportunidad: dijo «$guess»", style = MaterialTheme.typography.bodyMedium)
+        }
         Text(
             "La palabra era «${outcome.word}» (${outcome.category})",
             style = MaterialTheme.typography.titleMedium,

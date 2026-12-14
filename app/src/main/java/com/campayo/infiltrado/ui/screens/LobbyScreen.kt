@@ -1,7 +1,12 @@
 package com.campayo.infiltrado.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +46,7 @@ import com.campayo.infiltrado.domain.GamePreset
 import com.campayo.infiltrado.domain.GameState
 import com.campayo.infiltrado.domain.TieBreakRule
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LobbyScreen(
     state: GameState.Lobby,
@@ -48,8 +54,18 @@ fun LobbyScreen(
     onAction: (GameAction) -> Unit,
     onSavePreset: (String) -> Unit,
     onDeletePreset: (String) -> Unit,
+    onImportPreset: (Uri) -> Unit = {},
+    onExportPreset: (Uri, String) -> Unit = { _, _ -> },
 ) {
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
+    // Selectores del sistema (Storage Access Framework): no hace falta ningún permiso.
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(onImportPreset)
+    }
+    val exportName = state.presetName.ifBlank { "infiltrado" }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let { onExportPreset(it, exportName) } }
     val config = state.config
     // Cada cambio de ajuste es una acción: el reducer valida (p. ej. nº de impostores) y la UI solo refleja.
     val update: (GameConfig) -> Unit = { onAction(GameAction.UpdateConfig(it)) }
@@ -126,6 +142,9 @@ fun LobbyScreen(
                 SwitchRow("Votar al acabar el tiempo", config.autoVoteOnTimeout) {
                     update(config.copy(autoVoteOnTimeout = it))
                 }
+                SwitchRow("Última oportunidad del impostor", config.impostorLastChance) {
+                    update(config.copy(impostorLastChance = it))
+                }
                 SwitchRow("Permitir autovoto", config.allowSelfVote) {
                     update(config.copy(allowSelfVote = it))
                 }
@@ -147,6 +166,29 @@ fun LobbyScreen(
 
         item {
             LobbyBlock {
+                SectionTitle("Categorías")
+                Text(
+                    if (config.categories.isEmpty()) "Todas las categorías" else "${config.categories.size} seleccionadas",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.availableCategories.forEach { category ->
+                        val selected = category in config.categories
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val next = if (selected) config.categories - category else config.categories + category
+                                update(config.copy(categories = next))
+                            },
+                            label = { Text(category) },
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            LobbyBlock {
                 SectionTitle("Presets")
                 Text(
                     "Actual: ${state.presetName.ifBlank { "personalizado" }} · ${state.deck.size} palabras",
@@ -158,6 +200,13 @@ fun LobbyScreen(
                         label = { Text("Restablecer") },
                     )
                     AssistChip(onClick = { showSaveDialog = true }, label = { Text("Guardar actual") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        label = { Text("Importar .json") },
+                    )
+                    AssistChip(onClick = { exportLauncher.launch("$exportName.json") }, label = { Text("Exportar .json") })
                 }
             }
         }

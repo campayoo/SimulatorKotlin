@@ -14,6 +14,8 @@ import kotlinx.serialization.Serializable
  *                             │                          GoToVoting / tiempo agotado
  *                             │                                              ▼
  *   FinalSummary ◀─EndGame/última ronda─ RoundResult ◀──(último voto)── Voting
+ *        │                                    ▲                            │ (expulsado = impostor
+ *        │                                    └──GuessWord── ImpostorGuess ◀┘  y última oportunidad on)
  *        │   └──Rematch──▶ RoleReveal (ronda 1, mismos jugadores, puntos a 0)
  *        └──BackToLobby──▶ Lobby          (BackToLobby se acepta desde cualquier estado en partida)
  */
@@ -29,10 +31,12 @@ sealed interface GameState {
         val deck: List<WordCard> = emptyList(),
         val challenges: List<Challenge> = emptyList(),
     ) : GameState {
+        val availableCategories: List<String> get() = deck.categoryNames()
+
         val canStart: Boolean
             get() = players.size >= GameConfig.MIN_PLAYERS &&
                 config.impostorCount * 2 < players.size &&
-                deck.isNotEmpty()
+                deck.filterByCategories(config.categories).isNotEmpty()
     }
 
     /** Estados con partida en curso: todos llevan la [Session]. */
@@ -62,7 +66,21 @@ sealed interface GameState {
         override val session: Session,
         val round: RoundSetup,
         val timer: TimerState,
-    ) : InGame
+        /** Nº de pistas ya dadas. El orden empieza en [RoundSetup.startingPlayerId] y da vueltas a la mesa. */
+        val turn: Int = 0,
+    ) : InGame {
+        /** Orden de palabra de esta ronda: rotado para que empiece el jugador inicial. */
+        val speakingOrder: List<Player>
+            get() {
+                val players = session.players
+                val start = players.indexOfFirst { it.id == round.startingPlayerId }.coerceAtLeast(0)
+                return players.drop(start) + players.take(start)
+            }
+        val currentSpeaker: Player get() = speakingOrder[turn % speakingOrder.size]
+        val nextSpeaker: Player get() = speakingOrder[(turn + 1) % speakingOrder.size]
+        /** Vuelta actual (1, 2, ...). */
+        val lap: Int get() = turn / speakingOrder.size + 1
+    }
 
     /** Votación por turnos (pass-and-play): vota el jugador en [currentVoterIndex]. */
     @Serializable
@@ -79,6 +97,22 @@ sealed interface GameState {
         fun candidatesFor(voterId: String): List<Player> =
             if (session.config.allowSelfVote) session.players
             else session.players.filter { it.id != voterId }
+    }
+
+    /**
+     * Última oportunidad: el impostor expulsado elige la palabra entre [options].
+     * El móvil se le pasa SOLO a él ([impostorId]).
+     */
+    @Serializable
+    @SerialName("impostor_guess")
+    data class ImpostorGuess(
+        override val session: Session,
+        val round: RoundSetup,
+        val votes: Map<String, String>,
+        val impostorId: String,
+        val options: List<String>,
+    ) : InGame {
+        val impostor: Player get() = session.players.first { it.id == impostorId }
     }
 
     @Serializable
@@ -118,10 +152,15 @@ sealed interface GameAction {
     data object ResumeTimer : GameAction
     /** La emite SOLO el [GameEngine]; lleva el tiempo real transcurrido desde el último tick. */
     data class TimerTick(val elapsedMillis: Long) : GameAction
+    /** Pasa el turno de pista al siguiente jugador (ayuda visual; no afecta a la puntuación). */
+    data object NextSpeaker : GameAction
     data object GoToVoting : GameAction
 
     // Voting
     data class CastVote(val voterId: String, val targetId: String) : GameAction
+
+    // ImpostorGuess
+    data class GuessWord(val word: String) : GameAction
 
     // RoundResult / FinalSummary
     data object NextRound : GameAction

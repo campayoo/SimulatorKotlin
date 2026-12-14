@@ -1,81 +1,136 @@
-# Infiltrado: juego party de deducción social (Kotlin + Jetpack Compose)
+<div align="center">
 
-Juego por rondas para jugar en local con un solo móvil que va pasando de mano en mano (*pass-and-play*).
-En cada ronda hay una palabra secreta. Los **civiles** la ven. El **impostor** solo ve la categoría, y a veces una pista vaga.
-Cada jugador da una pista en voz alta mientras corre el temporizador. Después todos votan a quién creen que es el impostor.
+<img src="docs/icon.svg" width="96" alt="Icono de Infiltrado">
+
+# Infiltrado
+
+**Uno de vosotros no sabe la palabra.**
+Juego party de deducción social para Android. Se juega en grupo con un solo móvil que va pasando de mano en mano.
+
+[![Android CI + Pages](https://github.com/campayoo/SimulatorKotlin/actions/workflows/android.yml/badge.svg)](https://github.com/campayoo/SimulatorKotlin/actions/workflows/android.yml)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
+![minSdk](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+
+[**Web y descarga del APK**](https://campayoo.github.io/SimulatorKotlin/) · [Cómo se juega](#cómo-se-juega) · [Arquitectura](#arquitectura) · [Tests](#tests)
+
+</div>
+
+---
+
+## Cómo se juega
+
+1. **Mirad vuestras cartas.** El móvil pasa de mano en mano. Los **civiles** ven la palabra secreta y el **impostor** solo ve la categoría, y quizá una pista vaga.
+2. **Dad una pista.** Por turnos y contra reloj, cada uno dice algo sobre la palabra sin desvelarla. La app indica a quién le toca.
+3. **Votad.** Cada jugador vota en secreto. El más votado queda expulsado.
+4. **Última oportunidad.** Si pilláis al impostor, aún puede **robar la ronda** si adivina la palabra entre 4 opciones.
+
+Al final de la partida hay una clasificación, y con "Revancha" empezáis otra con los mismos jugadores.
+
+## Funciones
+
+- De 3 a 12 jugadores, con 1 o más impostores (siempre menos que los civiles).
+- **144 palabras en 12 categorías**, con filtro de categorías y sin repetir palabras hasta agotar el mazo.
+- Pista opcional para el impostor y **retos individuales** ("di tu pista susurrando", etc.).
+- Temporizador de 15 s a 10 min, con pausa, turno de palabra guiado y paso automático a la votación.
+- Empates configurables, autovoto opcional y "última oportunidad" opcional.
+- **Presets en JSON**: puedes guardar, cargar, importar y exportar tu grupo, tus reglas y tus mazos de palabras.
+- El grupo y las reglas se recuerdan al reabrir la app, y una partida a medias sobrevive a que Android cierre la app.
+- Durante la partida la pantalla no se apaga, el móvil vibra al acabar el tiempo y el botón "atrás" pide confirmación antes de salir.
 
 ## Stack
 
-- **Kotlin 2.1** con `sealed interface`, `data class`, `StateFlow` y `SharedFlow`.
-- **Jetpack Compose** con Material 3.
-- **kotlinx.coroutines** para el temporizador, que es un `Job` cancelable dentro del motor.
-- **kotlinx.serialization** para guardar presets, el historial y el estado completo de la partida en JSON.
-- **JUnit 4** y `kotlinx-coroutines-test` para probar el temporizador con tiempo virtual.
+| | |
+|---|---|
+| Lenguaje | Kotlin 2.1 (`sealed interface`, `data class`, `StateFlow`, `SharedFlow`) |
+| UI | Jetpack Compose + Material 3 (color dinámico en Android 12+) |
+| Asincronía | `kotlinx.coroutines`: el temporizador es un `Job` cancelable |
+| Persistencia | `kotlinx.serialization` (JSON) + `SavedStateHandle` + almacenamiento de archivos del sistema |
+| Tests | JUnit 4, `kotlinx-coroutines-test` (tiempo virtual), Compose UI Test |
+| CI/CD | GitHub Actions: tests, APK y publicación en GitHub Pages |
 
-## Arquitectura (orden de construcción)
+## Arquitectura
+
+Lo construí en este orden: primero el dominio y la máquina de estados, luego el motor con coroutines y por último la UI.
 
 ```
-domain/            ← sin Android: se puede testear en la JVM
-  Models.kt        Player, Role, Challenge, WordCard, SecretCard, GameConfig, RoundOutcome, Session, GamePreset
-  GameState.kt     sealed interface GameState (máquina de estados) + GameAction + GameEvent + Transition
-  GameRules.kt     recuento de votos, desempate y puntuación (reglas puras)
-  GameReducer.kt   (estado, acción) -> Transition.Valid | Transition.Invalid(motivo)
-  GameEngine.kt    StateFlow<GameState>, SharedFlow<GameEvent> y el temporizador con coroutines
-data/
-  GameJson.kt      helpers de serialización (presets, historial, estado)
-  PresetStore.kt   un fichero JSON por preset en filesDir/presets
-  DefaultContent.kt  mazo de palabras y retos de serie
-ui/
-  GameViewModel.kt usa viewModelScope y SavedStateHandle; aquí no hay reglas de juego
-  GameScreen.kt    `when (state)` exhaustivo, más los @Preview
-  screens/         un composable por estado
+app/src/main/java/com/campayo/infiltrado/
+├── domain/                 ← Kotlin puro, sin Android
+│   ├── Models.kt           Player, Role, Challenge, WordCard, SecretCard, GameConfig, RoundOutcome, Session, GamePreset
+│   ├── GameState.kt        sealed interface GameState + GameAction + GameEvent + Transition
+│   ├── GameRules.kt        recuento de votos, desempate, puntuación y última oportunidad
+│   ├── GameReducer.kt      (estado, acción) → Transition.Valid | Transition.Invalid(motivo)
+│   └── GameEngine.kt       StateFlow<GameState>, SharedFlow<GameEvent> y temporizador con coroutines
+├── data/
+│   ├── GameJson.kt         serializar y deserializar presets, historial y estado
+│   ├── PresetStore.kt      un .json por preset
+│   └── DefaultContent.kt   mazo y retos de serie
+└── ui/
+    ├── GameViewModel.kt    viewModelScope, SavedStateHandle, importar/exportar y último lobby
+    ├── GameScreen.kt       when (state) exhaustivo, BackHandler y previews
+    └── screens/            una pantalla por estado
 ```
 
 ### Máquina de estados
 
+```mermaid
+stateDiagram-v2
+    [*] --> Lobby
+    Lobby --> RoleReveal: StartGame
+    RoleReveal --> RoleReveal: RevealCard / HideCardAndPass
+    RoleReveal --> TurnOrClue: el último oculta su carta
+    TurnOrClue --> Voting: GoToVoting / tiempo agotado
+    Voting --> ImpostorGuess: expulsado = impostor (última oportunidad activa)
+    Voting --> RoundResult: último voto
+    ImpostorGuess --> RoundResult: GuessWord
+    RoundResult --> RoleReveal: NextRound
+    RoundResult --> FinalSummary: EndGame / última ronda
+    FinalSummary --> RoleReveal: Rematch
+    FinalSummary --> Lobby: BackToLobby
 ```
-Lobby ─StartGame→ RoleReveal ─(último oculta su carta)→ TurnOrClue ─GoToVoting/tiempo→ Voting
-  ▲                    ▲                                                                  │
-  │                    └──────────── NextRound ←── RoundResult ←──(último voto)───────────┘
-  │                                                    │ EndGame / última ronda
-  └──────── BackToLobby ←── FinalSummary ←─────────────┘
-                              └─Rematch→ RoleReveal (ronda 1, mismos jugadores)
-```
 
-Si una acción no tiene sentido en el estado actual (por ejemplo, votar desde el lobby), el reducer la rechaza.
-El estado no cambia y la UI recibe un `GameEvent.Rejected` con el motivo, que muestra en un snackbar.
+- **El reducer es una función pura.** Si una acción no tiene sentido en el estado actual (votar desde el lobby, votar fuera de turno, votarse a uno mismo...), devuelve `Transition.Invalid` con el motivo. El estado no cambia y la UI muestra un snackbar.
+- **La UI no tiene lógica.** `GameScreen` hace un `when` sin `else`, así que si se añade un estado nuevo el proyecto no compila hasta que alguna pantalla lo pinte.
+- **Temporizador.** El `GameEngine` mantiene un único `Job` de ticker, y solo mientras el estado sea `TurnOrClue` con el reloj en marcha. Pausar, votar, abandonar o agotar el tiempo lo cancelan automáticamente. Cada tick descuenta el tiempo real transcurrido, medido con un reloj monotónico, así que no se desajusta y la pausa no descuenta tiempo.
 
-### Temporizador
+## Reglas y decisiones de diseño
 
-- La UI no cuenta el tiempo: solo pinta `TurnOrClue.timer`.
-- El `GameEngine` mantiene un único `Job` de ticker, y solo mientras el estado sea `TurnOrClue` con el reloj en marcha.
-  Al pausar, pasar a votación, abandonar la partida o agotar el tiempo, el job se cancela solo. Así no quedan coroutines huérfanas.
-- Cada tick resta el tiempo real transcurrido, medido con un reloj monotónico, en vez de restar 100 ms a ciegas.
-  Así no se acumula desfase. Al reanudar se toma una marca de tiempo nueva, de modo que la pausa no descuenta tiempo.
+Todas se cambian en un solo sitio:
 
-## Reglas y decisiones tomadas
-
-Todas se pueden cambiar en `GameConfig`, `ScoringRules` o `GameRules`:
-
-| Situación | Decisión por defecto | Dónde se cambia |
+| Situación | Por defecto | Dónde se cambia |
 |---|---|---|
 | Empate en la votación | Nadie es expulsado y **el impostor se escapa** | `GameConfig.tieBreak` (`NOBODY_SCORES` = ronda nula) |
+| Expulsan a un impostor | Tiene una **última oportunidad** para adivinar la palabra entre 4 opciones de su misma categoría | `GameConfig.impostorLastChance` |
 | Varios impostores | Basta con expulsar a uno para que ganen los civiles | `GameRules.decideWinner` |
-| Puntos | Civiles: +1 si gana su equipo y +1 si votaron a un impostor. Impostor: +3 si sobrevive | `ScoringRules` |
-| Autovoto | Prohibido | `GameConfig.allowSelfVote` |
-| Orden de voto | Por turnos, en el orden de los jugadores (*pass-and-play*) | `GameReducer.reduceVoting` |
-| Tiempo agotado | Se pasa solo a la votación | `GameConfig.autoVoteOnTimeout` |
+| Puntos | Civiles: +1 si gana su equipo y +1 si votaron a un impostor. Impostor: +3 si sobrevive y +1 extra si roba la ronda adivinando | `ScoringRules` |
+| Adivinar la palabra | Da igual que use mayúsculas o tildes | `GameRules.isCorrectGuess` |
+| Orden de voto | Por turnos, en el orden de los jugadores | `GameReducer.reduceVoting` |
 | Empate final a puntos | La victoria se comparte | `GameRules.winnersOf` |
-| La app muere en mitad de la partida | Se restaura, pero con la carta oculta y el reloj en pausa | `GameViewModel.restoreState` |
-
-## Ejecutar
-
-1. Abre la carpeta en Android Studio (Ladybug o posterior, con JDK 17).
-2. Ejecuta la configuración `app` en un emulador o en un móvil con Android 7.0 o superior.
-3. Para lanzar los tests: `./gradlew testDebugUnitTest`, o en Windows `gradlew.bat testDebugUnitTest`.
+| La app muere en mitad de la partida | Se restaura con la carta oculta y el reloj en pausa | `GameViewModel.restoreState` |
 
 ## Tests
 
-- `GameReducerTest` comprueba las transiciones válidas e inválidas, el mínimo de jugadores, el revelado, la votación (autovoto, voto fuera de turno y voto duplicado), la puntuación y los desempates, y el paso del resumen final a la revancha.
-- `GameEngineTest` comprueba la cuenta atrás, la expiración con y sin paso automático a votación, la pausa y reanudación, y la cancelación del ticker al cambiar de estado. Todo con tiempo virtual.
-- `GameJsonTest` hace ida y vuelta por JSON de presets y del estado de partida, prueba la tolerancia a claves desconocidas y el `FilePresetStore`.
+```bash
+./gradlew testDebugUnitTest            # 26 tests unitarios en la JVM
+./gradlew connectedDebugAndroidTest    # tests de UI de extremo a extremo (emulador o móvil)
+```
+
+- **`GameReducerTest`** (16): transiciones válidas e inválidas, revelado, votación (autovoto, fuera de turno, duplicado), puntuación, desempates, última oportunidad, rotación de turnos, filtro de categorías, palabras sin repetir y revancha.
+- **`GameEngineTest`** (6): cuenta atrás, expiración con y sin votación automática, pausa y reanudación, cancelación del ticker al salir de la fase y acciones inválidas. Todo con **tiempo virtual**.
+- **`GameJsonTest`** (4): ida y vuelta de presets y del estado de partida, claves desconocidas y `FilePresetStore`.
+- **`GameFlowTest`** (UI): una partida completa en la app real, avisos de error y abandonar partida.
+
+## Ejecutar el proyecto
+
+1. Clona el repo y ábrelo con Android Studio (Ladybug o posterior, JDK 17).
+2. Ejecuta `app` en un emulador o en un móvil con Android 8.0 o superior.
+
+> Si el proyecto está en una ruta con tildes o apóstrofos (por ejemplo, en OneDrive), `build.gradle.kts` saca automáticamente la carpeta `build` a `~/.infiltrado-build`. Sin eso, Gradle no encuentra las clases de test en Windows.
+
+## CI/CD
+
+En cada push, [`android.yml`](.github/workflows/android.yml) pasa los tests unitarios y compila el APK. En `main`, además, publica [`docs/`](docs/) en **GitHub Pages** junto con el APK, que queda descargable desde la web.
+
+---
+
+Hecho por **Pablo Campayo Viñes**, estudiante de 2.º de DAM en el IES Abastos (Valencia). [GitHub](https://github.com/campayoo)
