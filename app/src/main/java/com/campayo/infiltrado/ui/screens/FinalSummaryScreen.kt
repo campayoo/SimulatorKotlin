@@ -54,7 +54,7 @@ fun FinalSummaryScreen(
         StickerCard(Modifier.fillMaxWidth()) {
             SectionTitle("Clasificación")
             state.ranking.forEachIndexed { index, player ->
-                PlayerRow("${index + 1}. ${player.name}") {
+                PlayerRow(player.name, label = "${index + 1}. ${player.name}") {
                     Text(pointsLabel(player.score), style = MaterialTheme.typography.titleMedium)
                 }
             }

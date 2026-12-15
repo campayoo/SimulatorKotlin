@@ -183,11 +183,12 @@ fun Badge(text: String, fill: Color, textColor: Color, modifier: Modifier = Modi
     }
 }
 
-/** Fila con avatar + nombre + contenido a la derecha. */
+/** Fila con avatar + nombre + contenido a la derecha. [label] permite anteponer, p. ej., la posición. */
 @Composable
 fun PlayerRow(
     name: String,
     modifier: Modifier = Modifier,
+    label: String = name,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -196,7 +197,7 @@ fun PlayerRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PlayerAvatar(name, size = 34.dp)
-        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         trailing()
     }
 }
