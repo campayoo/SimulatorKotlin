@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.dokka) apply false
 }
 
 // La carpeta del proyecto en OneDrive ("Conselleria d'Educació") tiene tilde y apóstrofo, y en Windows

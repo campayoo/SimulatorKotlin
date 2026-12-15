@@ -66,9 +66,9 @@ class ScreenshotTest {
         return s as GameState.RoundResult
     }
 
-    private fun capture(state: GameState, index: Int) {
+    private fun capture(state: GameState, index: Int, dark: Boolean = false) {
         compose.setContent {
-            InfiltradoTheme(darkTheme = false, dynamicColor = false) {
+            InfiltradoTheme(darkTheme = dark) {
                 GameScreen(state = state, onAction = {})
             }
         }
@@ -99,6 +99,18 @@ class ScreenshotTest {
     }
 
     @Test fun s5_resultado() = capture(result(clue()), 5)
+
+    @Test fun s7_carta_impostor() {
+        var s: GameState = reveal()
+        while ((s as GameState.RoleReveal).currentCard.role != Role.IMPOSTOR) {
+            s = s.then(GameAction.RevealCard).then(GameAction.HideCardAndPass)
+        }
+        capture(s.then(GameAction.RevealCard), 7)
+    }
+
+    @Test fun s8_lobby_oscuro() = capture(lobby, 8, dark = true)
+
+    @Test fun s9_carta_boca_abajo() = capture(reveal(), 9)
 
     @Test fun s6_clasificacion() {
         val round1 = result(clue())

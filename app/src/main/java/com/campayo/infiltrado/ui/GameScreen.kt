@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -14,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -114,15 +116,20 @@ fun GameScreen(
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(titleFor(state)) },
-                actions = {
-                    if (state is GameState.InGame && state !is GameState.FinalSummary) {
-                        TextButton(onClick = { confirmExit = true }) { Text("Abandonar") }
-                    }
-                },
-            )
+            // En el lobby la cabecera es la propia pegatina "Infiltrado"; en partida, barra mínima.
+            if (inGame) {
+                TopAppBar(
+                    title = { Text(titleFor(state), style = MaterialTheme.typography.titleLarge) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    actions = {
+                        if (state !is GameState.FinalSummary) {
+                            TextButton(onClick = { confirmExit = true }) { Text("Abandonar") }
+                        }
+                    },
+                )
+            }
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
@@ -180,23 +187,23 @@ private fun titleFor(state: GameState): String = when (state) {
 @Preview(showBackground = true, name = "Lobby")
 @Composable
 private fun LobbyPreview() {
-    InfiltradoTheme { GameScreen(state = PreviewStates.lobby, onAction = {}) }
+    InfiltradoTheme(darkTheme = false) { GameScreen(state = PreviewStates.lobby, onAction = {}) }
 }
 
 @Preview(showBackground = true, name = "Revelado")
 @Composable
 private fun RevealPreview() {
-    InfiltradoTheme { GameScreen(state = PreviewStates.revealVisible, onAction = {}) }
+    InfiltradoTheme(darkTheme = false) { GameScreen(state = PreviewStates.revealVisible, onAction = {}) }
 }
 
 @Preview(showBackground = true, name = "Pistas")
 @Composable
 private fun CluePreview() {
-    InfiltradoTheme { GameScreen(state = PreviewStates.clue, onAction = {}) }
+    InfiltradoTheme(darkTheme = false) { GameScreen(state = PreviewStates.clue, onAction = {}) }
 }
 
 @Preview(showBackground = true, name = "Resultado")
 @Composable
 private fun ResultPreview() {
-    InfiltradoTheme { GameScreen(state = PreviewStates.result, onAction = {}) }
+    InfiltradoTheme(darkTheme = false) { GameScreen(state = PreviewStates.result, onAction = {}) }
 }

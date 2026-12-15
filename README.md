@@ -12,7 +12,7 @@ Juego party de deducción social para Android. Se juega en grupo con un solo mó
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![minSdk](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 
-[**Web y descarga del APK**](https://campayoo.github.io/SimulatorKotlin/) · [Cómo se juega](#cómo-se-juega) · [Arquitectura](#arquitectura) · [Tests](#tests)
+[**Web y APK**](https://campayoo.github.io/SimulatorKotlin/) · [Guía de juego](https://campayoo.github.io/SimulatorKotlin/guia.html) · [Documentación técnica](https://campayoo.github.io/SimulatorKotlin/documentacion.html) · [API (Dokka)](https://campayoo.github.io/SimulatorKotlin/api/)
 
 </div>
 
@@ -26,7 +26,13 @@ Juego party de deducción social para Android. Se juega en grupo con un solo mó
   <img src="docs/screens/5.png" width="15%" alt="Resultado">
   <img src="docs/screens/6.png" width="15%" alt="Clasificación">
 </p>
-<p align="center"><sub>Capturas generadas automáticamente por los tests (Robolectric + Roborazzi).</sub></p>
+<p align="center"><sub>Capturas generadas automáticamente por los tests (Robolectric + Roborazzi) en cada push.</sub></p>
+
+<p align="center">
+  <img src="docs/screens/9.png" width="15%" alt="Carta boca abajo">
+  <img src="docs/screens/7.png" width="15%" alt="Carta del impostor">
+  <img src="docs/screens/8.png" width="15%" alt="Lobby en tema oscuro">
+</p>
 
 ## Cómo se juega
 
@@ -47,17 +53,19 @@ Al final de la partida hay una clasificación, y con "Revancha" empezáis otra c
 - **Presets en JSON**: puedes guardar, cargar, importar y exportar tu grupo, tus reglas y tus mazos de palabras.
 - El grupo y las reglas se recuerdan al reabrir la app, y una partida a medias sobrevive a que Android cierre la app.
 - Durante la partida la pantalla no se apaga, el móvil vibra al acabar el tiempo y el botón "atrás" pide confirmación antes de salir.
+- Diseño propio, compartido con la web: tarjetas tipo "pegatina" con sombra dura, la carta secreta que gira en 3D, un avatar de color por jugador, podio final y tema claro y oscuro.
 
 ## Stack
 
 | | |
 |---|---|
 | Lenguaje | Kotlin 2.1 (`sealed interface`, `data class`, `StateFlow`, `SharedFlow`) |
-| UI | Jetpack Compose + Material 3 (color dinámico en Android 12+) |
+| UI | Jetpack Compose + Material 3 con tema de marca propio (Bricolage Grotesque + Atkinson Hyperlegible) |
 | Asincronía | `kotlinx.coroutines`: el temporizador es un `Job` cancelable |
 | Persistencia | `kotlinx.serialization` (JSON) + `SavedStateHandle` + almacenamiento de archivos del sistema |
 | Tests | JUnit 4, `kotlinx-coroutines-test` (tiempo virtual), Compose UI Test, Robolectric, Roborazzi |
-| CI/CD | GitHub Actions: tests, APK y publicación en GitHub Pages |
+| Documentación | KDoc + Dokka, guía de juego y documentación técnica en GitHub Pages |
+| CI/CD | GitHub Actions: tests, capturas, APK, Dokka y publicación en GitHub Pages |
 
 ## Arquitectura
 
@@ -78,7 +86,9 @@ app/src/main/java/com/campayo/infiltrado/
 └── ui/
     ├── GameViewModel.kt    viewModelScope, SavedStateHandle, importar/exportar y último lobby
     ├── GameScreen.kt       when (state) exhaustivo, BackHandler y previews
-    └── screens/            una pantalla por estado
+    ├── screens/            una pantalla por estado
+    ├── components/         pegatinas, botones, avatares y chapas de la marca
+    └── theme/              paleta, tipografías y colores del juego
 ```
 
 ### Máquina de estados
@@ -121,7 +131,8 @@ Todas se cambian en un solo sitio:
 ## Tests
 
 ```bash
-./gradlew testDebugUnitTest            # 36 tests en la JVM, sin emulador (también se ejecutan en el CI)
+./gradlew testDebugUnitTest            # 39 tests en la JVM, sin emulador (también se ejecutan en el CI)
+./gradlew dokkaHtml                    # referencia de la API en app/build/dokka/html
 ./gradlew connectedDebugAndroidTest    # los mismos flujos de UI en emulador o móvil
 ```
 
@@ -129,7 +140,7 @@ Todas se cambian en un solo sitio:
 - **`GameEngineTest`** (6): cuenta atrás, expiración con y sin votación automática, pausa y reanudación, cancelación del ticker al salir de la fase y acciones inválidas. Todo con **tiempo virtual**.
 - **`GameJsonTest`** (4): ida y vuelta de presets y del estado de partida, claves desconocidas y `FilePresetStore`.
 - **`GameFlowRobolectricTest`** (4): la app real (Activity + ViewModel + Compose) en la JVM con Robolectric. Juega una partida completa, comprueba el aviso de nombre duplicado, el botón desactivado con menos de 3 jugadores y el abandono de partida.
-- **`ScreenshotTest`** (6): pinta cada pantalla con Roborazzi y guarda las capturas en `docs/screens/`, que usan la web y este README.
+- **`ScreenshotTest`** (9): pinta cada pantalla con Roborazzi (también el tema oscuro y la carta del impostor) y guarda las capturas en `docs/screens/`, que usan la web y este README.
 - **`GameFlowTest`** (`androidTest`): los mismos flujos como test instrumentado en emulador o móvil.
 
 ## Ejecutar el proyecto
@@ -141,7 +152,14 @@ Todas se cambian en un solo sitio:
 
 ## CI/CD
 
-En cada push, [`android.yml`](.github/workflows/android.yml) pasa los tests unitarios y compila el APK. En `main`, además, publica [`docs/`](docs/) en **GitHub Pages** junto con el APK, que queda descargable desde la web.
+En cada push, [`android.yml`](.github/workflows/android.yml) pasa los tests, regenera las capturas, compila el APK y genera la API con Dokka. En `main`, además, publica [`docs/`](docs/) en **GitHub Pages** con todo eso: portada, guía, documentación, capturas, APK descargable y referencia de la API.
+
+## Documentación
+
+- [Guía de juego](https://campayoo.github.io/SimulatorKotlin/guia.html): reglas, puntuación, ejemplo, estrategia y preguntas frecuentes.
+- [Documentación técnica](https://campayoo.github.io/SimulatorKotlin/documentacion.html): arquitectura, máquina de estados interactiva, temporizador, formato de presets, tests y CI.
+- [API](https://campayoo.github.io/SimulatorKotlin/api/): generada con Dokka a partir del KDoc.
+- [CHANGELOG.md](CHANGELOG.md) y [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 

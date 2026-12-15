@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentación técnica · Infiltrado</title>
+<meta name="description" content="Arquitectura de Infiltrado: máquina de estados, reducer puro, temporizador con coroutines, formato de presets JSON, tests y CI/CD.">
+<meta name="theme-color" content="#EEF0FB">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/BricolageGrotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<style>
+  .kicker { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .layers { display: grid; gap: .8rem; margin: 1.5rem 0; }
+  .layer { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; padding: 1rem 1.2rem; align-items: start; }
+  .layer h3 { margin: 0; font-size: 1.15rem; }
+  .layer p { margin: 0; color: var(--ink-soft); }
+  .layer code { white-space: nowrap; }
+  .layer-ui { background: #FFF4D6; }
+  .layer-vm { background: #E6E9FF; }
+  .layer-domain { background: var(--white); }
+
+  /* Diagrama de estados interactivo */
+  .fsm { padding: 1rem; margin: 1.5rem 0 1rem; }
+  .fsm svg { width: 100%; height: auto; display: block; }
+  .fsm .node rect { fill: var(--white); stroke: var(--ink); stroke-width: 2.5; }
+  .fsm .node .shadow { fill: var(--ink); stroke: none; }
+  .fsm .node text { font: 800 15px var(--display); fill: var(--ink); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+  .fsm .node { cursor: pointer; outline: none; }
+  .fsm .node:hover rect.face, .fsm .node:focus-visible rect.face { fill: #FFF4D6; }
+  .fsm .node.is-active rect.face { fill: var(--sun); }
+  .fsm .node.optional rect.face { stroke-dasharray: 6 4; }
+  .fsm .edge { fill: none; stroke: var(--ink); stroke-width: 2.2; marker-end: url(#arrow); }
+  .fsm .edge.loop { stroke: var(--civil); stroke-dasharray: 5 5; marker-end: url(#arrow-civil); }
+  .fsm .label { font: 700 12px var(--body); fill: var(--ink-soft); }
+  .fsm .label.civil { fill: var(--civil); }
+  .state-panel { padding: 1.3rem 1.5rem; margin-bottom: 1rem; min-height: 9rem; }
+  .state-panel h3 { margin: 0 0 .3rem; }
+  .state-panel p { margin: .3rem 0; }
+  .state-panel .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+  .tree { font: .9rem/1.6 var(--mono); background: var(--white); border: 2.5px solid var(--ink); border-radius: 14px; padding: 1.1rem 1.3rem; overflow-x: auto; white-space: pre; box-shadow: var(--shadow-sm); }
+  .tree b { color: var(--civil); font-weight: 700; }
+  .tree i { color: var(--ink-soft); }
+  .badges { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+  .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: .9rem; margin: 1.3rem 0; }
+  .stat { padding: .9rem 1rem; text-align: center; }
+  .stat strong { display: block; font: 800 2rem/1 var(--display); }
+  .stat span { color: var(--ink-soft); font-size: .9rem; }
+  @media (max-width: 700px) {
+    .layer { grid-template-columns: 1fr; gap: .3rem; }
+    .stat-row { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icon.svg" alt="">Infiltrado</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menú</button>
+    <nav class="site-nav" id="nav" aria-label="Principal">
+      <a href="./">Inicio</a>
+      <a href="guia.html">Guía de juego</a>
+      <a href="documentacion.html" aria-current="page">Documentación</a>
+      <a href="https://github.com/campayoo/SimulatorKotlin">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="page-hero">
+    <div class="kicker"><span class="chip chip-civil">Documentación técnica</span><span class="chip">Kotlin 2.1 · Compose · Coroutines</span></div>
+    <h1>Cómo está hecho Infiltrado</h1>
+    <p class="lead">La arquitectura, la máquina de estados, el temporizador, el formato de los presets y cómo se prueba y se publica cada cambio.</p>
+  </div>
+
+  <div class="doc-layout">
+    <aside class="toc" aria-label="En esta página">
+      <p>Contenido</p>
+      <ol>
+        <li><a href="#vision">Visión general</a></li>
+        <li><a href="#capas">Capas</a></li>
+        <li><a href="#estados">Máquina de estados</a></li>
+        <li><a href="#reducer">Reducer y reglas</a></li>
+        <li><a href="#temporizador">Temporizador</a></li>
+        <li><a href="#presets">Presets en JSON</a></li>
+        <li><a href="#persistencia">Persistencia</a></li>
+        <li><a href="#ui">Interfaz</a></li>
+        <li><a href="#tests">Tests</a></li>
+        <li><a href="#ci">CI/CD</a></li>
+        <li><a href="#compilar">Compilar</a></li>
+        <li><a href="#estructura">Estructura</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <section id="vision">
+        <h2>Visión general</h2>
+        <p>Infiltrado es una app Android de una sola Activity, hecha en Kotlin con Jetpack Compose. La idea central es que <strong>toda la partida es una máquina de estados explícita</strong>:</p>
+        <ul>
+          <li>La interfaz pinta el estado actual y envía <em>acciones</em> (intenciones del usuario).</li>
+          <li>Una función pura decide si cada acción es válida y cuál es el siguiente estado.</li>
+        </ul>
+        <p>Nada de reglas dentro de los <code>@Composable</code>.</p>
+        <div class="stat-row">
+          <div class="stat sticker"><strong>7</strong><span>estados</span></div>
+          <div class="stat sticker"><strong>18</strong><span>acciones</span></div>
+          <div class="stat sticker"><strong>39</strong><span>tests</span></div>
+          <div class="stat sticker"><strong>0</strong><span>reglas en la UI</span></div>
+        </div>
+        <p>La <a href="api/">referencia de la API</a> se genera con Dokka a partir de los comentarios KDoc del código.</p>
+      </section>
+
+      <section id="capas">
+        <h2>Capas</h2>
+        <div class="layers">
+          <div class="layer layer-ui sticker"><h3>UI</h3><p><code>GameScreen</code> hace un <code>when</code> exhaustivo sobre el estado y delega en una pantalla por estado. Solo pinta y envía acciones.</p></div>
+          <div class="layer layer-vm sticker"><h3>ViewModel</h3><p><code>GameViewModel</code> crea el motor con <code>viewModelScope</code>, guarda el estado en <code>SavedStateHandle</code> y gestiona los presets en disco.</p></div>
+          <div class="layer layer-domain sticker"><h3>Dominio</h3><p>Es Kotlin puro, sin Android: <code>GameEngine</code> (<code>StateFlow</code>, eventos y temporizador) envuelve a <code>GameReducer</code> y <code>GameRules</code>, que son funciones puras.</p></div>
+        </div>
+        <p>Las dependencias van solo hacia abajo: el dominio no conoce Android ni Compose, y por eso se prueba en la JVM en milisegundos.</p>
+      </section>
+
+      <section id="estados">
+        <h2>Máquina de estados</h2>
+        <p><code>GameState</code> es una <code>sealed interface</code> con siete estados. Toca cualquiera de ellos para ver qué hace y qué acciones acepta.</p>
+        <div class="fsm sticker">
+          <svg viewBox="0 0 900 330" role="group" aria-label="Diagrama de la máquina de estados">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1A1F4A"/></marker>
+              <marker id="arrow-civil" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3A4BCB"/></marker>
+            </defs>
+            <!-- Aristas -->
+            <path class="edge" d="M140,80 L178,80"/>
+            <text class="label" x="159" y="68" text-anchor="middle">Start</text>
+            <path class="edge" d="M302,80 L353,80"/>
+            <path class="edge" d="M477,80 L528,80"/>
+            <text class="label" x="503" y="68" text-anchor="middle">votar</text>
+            <path class="edge" d="M652,80 L703,80"/>
+            <path class="edge" d="M590,102 L590,212"/>
+            <path class="edge" d="M745,102 C745,170 700,230 654,236"/>
+            <text class="label" x="738" y="182">Guess</text>
+            <path class="edge" d="M528,240 L302,240"/>
+            <text class="label" x="415" y="258" text-anchor="middle">última ronda</text>
+            <path class="edge loop" d="M548,218 C480,160 360,150 268,104"/>
+            <text class="label civil" x="415" y="160" text-anchor="middle">NextRound</text>
+            <path class="edge loop" d="M220,218 L220,106"/>
+            <text class="label civil" x="228" y="168">Rematch</text>
+            <path class="edge loop" d="M170,240 C90,240 70,170 78,108"/>
+            <text class="label civil" x="40" y="200">BackToLobby</text>
+            <!-- Nodos (cada uno es un botón accesible) -->
+            <g class="node" data-state="Lobby" tabindex="0" role="button" aria-label="Lobby"><rect class="shadow" x="25" y="61" width="120" height="44" rx="14"/><rect class="face" x="20" y="56" width="120" height="44" rx="14"/><text x="80" y="78">Lobby</text></g>
+            <g class="node" data-state="RoleReveal" tabindex="0" role="button" aria-label="RoleReveal"><rect class="shadow" x="185" y="61" width="122" height="44" rx="14"/><rect class="face" x="180" y="56" width="122" height="44" rx="14"/><text x="241" y="78">RoleReveal</text></g>
+            <g class="node" data-state="TurnOrClue" tabindex="0" role="button" aria-label="TurnOrClue"><rect class="shadow" x="360" y="61" width="122" height="44" rx="14"/><rect class="face" x="355" y="56" width="122" height="44" rx="14"/><text x="416" y="78">TurnOrClue</text></g>
+            <g class="node" data-state="Voting" tabindex="0" role="button" aria-label="Voting"><rect class="shadow" x="535" y="61" width="122" height="44" rx="14"/><rect class="face" x="530" y="56" width="122" height="44" rx="14"/><text x="591" y="78">Voting</text></g>
+            <g class="node optional" data-state="ImpostorGuess" tabindex="0" role="button" aria-label="ImpostorGuess"><rect class="shadow" x="710" y="61" width="150" height="44" rx="14"/><rect class="face" x="705" y="56" width="150" height="44" rx="14"/><text x="780" y="78">ImpostorGuess</text></g>
+            <g class="node" data-state="RoundResult" tabindex="0" role="button" aria-label="RoundResult"><rect class="shadow" x="535" y="221" width="122" height="44" rx="14"/><rect class="face" x="530" y="216" width="122" height="44" rx="14"/><text x="591" y="238">RoundResult</text></g>
+            <g class="node" data-state="FinalSummary" tabindex="0" role="button" aria-label="FinalSummary"><rect class="shadow" x="175" y="221" width="132" height="44" rx="14"/><rect class="face" x="170" y="216" width="132" height="44" rx="14"/><text x="236" y="238">FinalSummary</text></g>
+          </svg>
+        </div>
+        <div class="state-panel sticker" id="state-panel" aria-live="polite">
+          <h3>Toca un estado</h3>
+          <p>Cada estado tiene una pantalla y acepta solo ciertas acciones. Cualquier otra se rechaza con un motivo legible.</p>
+        </div>
+        <div class="callout callout-sun sticker">
+          <span class="icon" aria-hidden="true">🧩</span>
+          <p><code>BackToLobby</code> se acepta desde cualquier estado de partida. <code>ImpostorGuess</code> (borde discontinuo) solo aparece si se expulsa a un impostor y la regla de última oportunidad está activa.</p>
+        </div>
+      </section>
+
+      <section id="reducer">
+        <h2>Reducer y reglas</h2>
+        <p><code>GameReducer.reduce(estado, acción)</code> devuelve una <code>Transition</code>. No lanza excepciones ni cambia el estado a medias:</p>
+<pre><code><span class="tok-k">sealed interface</span> <span class="tok-t">Transition</span> {
+    <span class="tok-k">data class</span> <span class="tok-t">Valid</span>(<span class="tok-k">val</span> state: <span class="tok-t">GameState</span>, <span class="tok-k">val</span> events: <span class="tok-t">List</span>&lt;<span class="tok-t">GameEvent</span>&gt; = emptyList())
+    <span class="tok-k">data class</span> <span class="tok-t">Invalid</span>(<span class="tok-k">val</span> reason: <span class="tok-t">String</span>)   <span class="tok-c">// "Ahora le toca votar a Lucía"</span>
+}</code></pre>
+        <p>La aleatoriedad (quién es impostor, qué palabra sale, qué retos tocan) y los ids se <strong>inyectan</strong>. Con una semilla fija, los tests son deterministas. Las reglas de puntuación y desempate están en <code>GameRules</code>, separadas del flujo:</p>
+        <div class="table-card sticker">
+          <table>
+            <thead><tr><th>Decisión</th><th>Por defecto</th><th>Dónde se cambia</th></tr></thead>
+            <tbody>
+              <tr><td>Empate en la votación</td><td>Se escapa el impostor</td><td><code>GameConfig.tieBreak</code></td></tr>
+              <tr><td>Última oportunidad</td><td>Activa, 4 opciones de su categoría</td><td><code>GameConfig.impostorLastChance</code></td></tr>
+              <tr><td>Varios impostores</td><td>Basta con expulsar a uno</td><td><code>GameRules.decideWinner</code></td></tr>
+              <tr><td>Adivinar la palabra</td><td>Da igual que use mayúsculas o tildes</td><td><code>GameRules.isCorrectGuess</code></td></tr>
+              <tr><td>Empate final</td><td>La victoria se comparte</td><td><code>GameRules.winnersOf</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="temporizador">
+        <h2>Temporizador</h2>
+        <p>El temporizador vive en el <strong>estado</strong> (<code>TimerState</code>), no en la UI. El <code>GameEngine</code> aplica una regla sencilla:</p>
+        <div class="callout callout-impostor sticker">
+          <span class="icon" aria-hidden="true">⏱️</span>
+          <p>Hay un <code>Job</code> de ticker vivo <strong>si y solo si</strong> el estado es <code>TurnOrClue</code> con el reloj en marcha. Tras cada transición se comprueba. Al pausar, votar, abandonar o agotar el tiempo, el job se cancela solo.</p>
+        </div>
+<pre><code><span class="tok-k">private suspend fun</span> runTicker() {
+    <span class="tok-k">var</span> last = clock()                      <span class="tok-c">// al reanudar, marca nueva: la pausa no descuenta</span>
+    <span class="tok-k">while</span> (currentCoroutineContext().isActive) {
+        delay(remaining.coerceIn(<span class="tok-s">1</span>, tickMillis)) <span class="tok-c">// el último tramo se espera exacto</span>
+        <span class="tok-k">val</span> now = clock()
+        dispatch(<span class="tok-t">GameAction.TimerTick</span>(now - last)) <span class="tok-c">// se descuenta el tiempo REAL</span>
+        last = now
+    }
+}</code></pre>
+        <p>Como el reloj (<code>clock</code>) se inyecta, los tests usan el tiempo virtual de <code>kotlinx-coroutines-test</code>. Así, 30 segundos de partida se prueban en milisegundos.</p>
+      </section>
+
+      <section id="presets">
+        <h2>Presets en JSON</h2>
+        <p>Un preset guarda el grupo, las reglas, el mazo de palabras y los retos. Se puede exportar e importar desde el lobby con el selector de archivos del sistema, sin pedir permisos. Las claves desconocidas se ignoran, así que un preset de una versión futura sigue cargando.</p>
+<pre><code>{
+  <span class="tok-t">"name"</span>: <span class="tok-s">"Viernes en casa"</span>,
+  <span class="tok-t">"playerNames"</span>: [<span class="tok-s">"Lucía"</span>, <span class="tok-s">"Marcos"</span>, <span class="tok-s">"Irene"</span>, <span class="tok-s">"Pablo"</span>],
+  <span class="tok-t">"config"</span>: {
+    <span class="tok-t">"impostorCount"</span>: <span class="tok-k">1</span>,
+    <span class="tok-t">"clueSeconds"</span>: <span class="tok-k">90</span>,
+    <span class="tok-t">"totalRounds"</span>: <span class="tok-k">3</span>,
+    <span class="tok-t">"allowSelfVote"</span>: <span class="tok-k">false</span>,
+    <span class="tok-t">"impostorGetsHint"</span>: <span class="tok-k">true</span>,
+    <span class="tok-t">"challengesEnabled"</span>: <span class="tok-k">true</span>,
+    <span class="tok-t">"autoVoteOnTimeout"</span>: <span class="tok-k">true</span>,
+    <span class="tok-t">"tieBreak"</span>: <span class="tok-s">"IMPOSTOR_ESCAPES"</span>,
+    <span class="tok-t">"impostorLastChance"</span>: <span class="tok-k">true</span>,
+    <span class="tok-t">"categories"</span>: [<span class="tok-s">"Comida"</span>, <span class="tok-s">"Deporte"</span>],
+    <span class="tok-t">"scoring"</span>: { <span class="tok-t">"civilianTeamWin"</span>: <span class="tok-k">1</span>, <span class="tok-t">"correctVoteBonus"</span>: <span class="tok-k">1</span>, <span class="tok-t">"impostorSurvives"</span>: <span class="tok-k">3</span>, <span class="tok-t">"impostorGuessBonus"</span>: <span class="tok-k">1</span> }
+  },
+  <span class="tok-t">"words"</span>: [
+    { <span class="tok-t">"category"</span>: <span class="tok-s">"Comida"</span>, <span class="tok-t">"word"</span>: <span class="tok-s">"Paella"</span>, <span class="tok-t">"impostorHint"</span>: <span class="tok-s">"Se comparte en el centro"</span> },
+    { <span class="tok-t">"category"</span>: <span class="tok-s">"Deporte"</span>, <span class="tok-t">"word"</span>: <span class="tok-s">"Pádel"</span>, <span class="tok-t">"impostorHint"</span>: <span class="tok-s">"Tiene paredes"</span> }
+  ],
+  <span class="tok-t">"challenges"</span>: [ { <span class="tok-t">"id"</span>: <span class="tok-s">"c1"</span>, <span class="tok-t">"text"</span>: <span class="tok-s">"Tu pista debe tener exactamente 3 palabras."</span> } ]
+}</code></pre>
+        <ul>
+          <li><code>words</code> y <code>challenges</code> son opcionales: si faltan, se usa el mazo de serie (144 palabras).</li>
+          <li><code>categories</code> vacío significa "todas".</li>
+          <li><code>tieBreak</code> puede ser <code>IMPOSTOR_ESCAPES</code> o <code>NOBODY_SCORES</code>.</li>
+        </ul>
+      </section>
+
+      <section id="persistencia">
+        <h2>Persistencia</h2>
+        <ul>
+          <li><strong>Partida en curso:</strong> se serializa entera (<code>GameState</code> a JSON, con discriminador <code>"type"</code>) en <code>SavedStateHandle</code>, así que sobrevive a que Android cierre la app. Al restaurarla, la carta aparece oculta y el reloj en pausa.</li>
+          <li><strong>Último lobby:</strong> se guarda en <code>last_lobby.json</code> para que, al reabrir la app, el grupo y las reglas sigan ahí.</li>
+          <li><strong>Presets:</strong> un archivo <code>.json</code> por preset en <code>filesDir/presets</code>.</li>
+        </ul>
+      </section>
+
+      <section id="ui">
+        <h2>Interfaz</h2>
+        <p>La app y esta web comparten identidad visual:</p>
+        <ul>
+          <li><strong>Componentes:</strong> pegatinas con borde de tinta y sombra dura (<code>Modifier.sticker</code>), botones que se hunden al pulsarlos (<code>InkButton</code>) y un avatar de color por jugador.</li>
+          <li><strong>Tipografía:</strong> Bricolage Grotesque para los titulares y Atkinson Hyperlegible para el texto, ambas con licencia OFL y empaquetadas en la app.</li>
+          <li><strong>Colores:</strong> índigo para los civiles, coral para el impostor y amarillo para la única acción principal de cada pantalla.</li>
+          <li><strong>Tema:</strong> claro y oscuro con la misma paleta. No se usa color dinámico para no diluir la marca.</li>
+        </ul>
+        <p>La carta secreta gira en 3D con <code>graphicsLayer { rotationY }</code>. La cara frontal se contra-rota para que el texto no salga en espejo.</p>
+      </section>
+
+      <section id="tests">
+        <h2>Tests</h2>
+        <div class="table-card sticker">
+          <table>
+            <thead><tr><th>Suite</th><th>Qué prueba</th><th>Tests</th></tr></thead>
+            <tbody>
+              <tr><td><code>GameReducerTest</code></td><td>Transiciones, validaciones, puntuación, desempates, última oportunidad, categorías y palabras sin repetir</td><td>16</td></tr>
+              <tr><td><code>GameEngineTest</code></td><td>Cuenta atrás, expiración, pausa y cancelación del ticker, con tiempo virtual</td><td>6</td></tr>
+              <tr><td><code>GameJsonTest</code></td><td>Ida y vuelta de presets y partida, claves desconocidas y almacén</td><td>4</td></tr>
+              <tr><td><code>GameFlowRobolectricTest</code></td><td>La app real (Activity, ViewModel y Compose) jugando una partida completa, sin emulador</td><td>4</td></tr>
+              <tr><td><code>ScreenshotTest</code></td><td>Genera las capturas de esta web con Roborazzi</td><td>9</td></tr>
+            </tbody>
+          </table>
+        </div>
+<pre><code>./gradlew testDebugUnitTest            <span class="tok-c"># todo lo anterior, en la JVM</span>
+./gradlew connectedDebugAndroidTest    <span class="tok-c"># los flujos de UI en emulador o móvil</span></code></pre>
+      </section>
+
+      <section id="ci">
+        <h2>CI/CD</h2>
+        <p>Cada push ejecuta <a href="https://github.com/campayoo/SimulatorKotlin/actions">GitHub Actions</a>:</p>
+        <ol>
+          <li>Tests (lógica, UI y capturas) y compilación del APK.</li>
+          <li>Documentación de la API con Dokka.</li>
+          <li>En <code>main</code>, publicación de esta web en GitHub Pages junto con el APK descargable, las capturas recién generadas y la <a href="api/">referencia de la API</a>.</li>
+        </ol>
+        <p>Por eso las capturas de la web siempre coinciden con la versión publicada de la app.</p>
+      </section>
+
+      <section id="compilar">
+        <h2>Compilar</h2>
+        <ol>
+          <li>Clona el repositorio y ábrelo en Android Studio (Ladybug o posterior, JDK 17).</li>
+          <li>Ejecuta la configuración <code>app</code> en un emulador o móvil con Android 8.0 o superior.</li>
+        </ol>
+        <div class="callout callout-sun sticker">
+          <span class="icon" aria-hidden="true">🪟</span>
+          <p>Si el proyecto está en una ruta con tildes o apóstrofos (por ejemplo, en OneDrive), <code>build.gradle.kts</code> mueve automáticamente la carpeta <code>build</code> a <code>~/.infiltrado-build</code>. Sin eso, Gradle no encuentra las clases de test en Windows.</p>
+        </div>
+      </section>
+
+      <section id="estructura">
+        <h2>Estructura del repositorio</h2>
+<div class="tree"><b>app/src/main/java/com/campayo/infiltrado/</b>
+├── <b>domain/</b>        <i>Kotlin puro: modelos, GameState, GameReducer, GameRules, GameEngine</i>
+├── <b>data/</b>          <i>GameJson, PresetStore, DefaultContent (mazo de 144 palabras)</i>
+└── <b>ui/</b>
+    ├── GameViewModel.kt, GameScreen.kt
+    ├── <b>screens/</b>   <i>una pantalla por estado</i>
+    ├── <b>components/</b> <i>pegatinas, botones, avatares</i>
+    └── <b>theme/</b>     <i>paleta, tipografías, colores del juego</i>
+<b>app/src/test/</b>        <i>tests JVM: dominio, JSON, UI con Robolectric y capturas</i>
+<b>app/src/androidTest/</b> <i>tests instrumentados</i>
+<b>docs/</b>                <i>esta web (GitHub Pages)</i>
+<b>.github/workflows/</b>   <i>CI/CD</i></div>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Hecho por <a href="https://github.com/campayoo">Pablo Campayo Viñes</a>, en Torrent (Valencia), 2026</span>
+    <nav aria-label="Pie">
+      <a href="./">Inicio</a>
+      <a href="guia.html">Guía</a>
+      <a href="api/">API (Dokka)</a>
+      <a href="https://github.com/campayoo/SimulatorKotlin">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="assets/site.js"></script>
+<script>
+  // Diagrama interactivo: cada estado muestra su descripción, sus acciones y su pantalla.
+  const STATES = {
+    Lobby: {
+      what: "Preparación: jugadores, reglas, categorías y presets.",
+      actions: ["AddPlayer", "RemovePlayer", "UpdateConfig", "LoadPreset", "StartGame"],
+      screen: "LobbyScreen",
+      note: "StartGame exige al menos 3 jugadores, más civiles que impostores y palabras en las categorías elegidas.",
+    },
+    RoleReveal: {
+      what: "Reparto privado: el móvil pasa de mano en mano y cada uno mira su carta.",
+      actions: ["RevealCard", "HideCardAndPass", "BackToLobby"],
+      screen: "RoleRevealScreen",
+      note: "No se puede pasar sin haber mirado la carta. Tras el último jugador empieza la fase de pistas con el reloj en marcha.",
+    },
+    TurnOrClue: {
+      what: "Pistas y debate contra reloj, con turno de palabra guiado.",
+      actions: ["PauseTimer", "ResumeTimer", "NextSpeaker", "GoToVoting", "TimerTick", "BackToLobby"],
+      screen: "CluePhaseScreen",
+      note: "TimerTick lo envía solo el motor. Si el tiempo llega a cero y está activada la votación automática, se pasa a Voting.",
+    },
+    Voting: {
+      what: "Votación secreta por turnos, en el orden de los jugadores.",
+      actions: ["CastVote", "BackToLobby"],
+      screen: "VotingScreen",
+      note: "Se rechazan el voto fuera de turno, el voto duplicado y, según la regla, el autovoto. Con el último voto se resuelve la ronda.",
+    },
+    ImpostorGuess: {
+      what: "Última oportunidad: el impostor expulsado elige la palabra entre 4 opciones de su categoría.",
+      actions: ["GuessWord", "BackToLobby"],
+      screen: "ImpostorGuessScreen",
+      note: "Si acierta (da igual que use mayúsculas o tildes), los impostores roban la ronda y él gana un punto extra.",
+    },
+    RoundResult: {
+      what: "Quién ganó la ronda, la palabra desvelada, los votos y el marcador.",
+      actions: ["NextRound", "EndGame", "BackToLobby"],
+      screen: "RoundResultScreen",
+      note: "NextRound empieza otra ronda con palabra nueva y rota quién da la primera pista. En la última ronda lleva al resumen.",
+    },
+    FinalSummary: {
+      what: "Clasificación final con podio e historial de rondas.",
+      actions: ["Rematch", "BackToLobby"],
+      screen: "FinalSummaryScreen",
+      note: "Rematch reinicia el marcador con los mismos jugadores y sin repetir palabras ya jugadas.",
+    },
+  };
+  const panel = document.getElementById("state-panel");
+  const nodes = [...document.querySelectorAll(".fsm .node")];
+  function show(name) {
+    const s = STATES[name];
+    nodes.forEach((n) => n.classList.toggle("is-active", n.dataset.state === name));
+    panel.innerHTML = `
+      <h3>${name}</h3>
+      <p>${s.what}</p>
+      <p style="color:var(--ink-soft)">${s.note}</p>
+      <div class="row">${s.actions.map((a) => `<span class="chip">${a}</span>`).join("")}</div>
+      <div class="row"><span class="chip chip-sun">Pantalla: ${s.screen}</span></div>`;
+  }
+  nodes.forEach((n) => {
+    n.addEventListener("click", () => show(n.dataset.state));
+    n.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(n.dataset.state); } });
+  });
+</script>
+</body>
+</html>

@@ -4,12 +4,12 @@ name: Android CI + Pages
 # En main, además, publica la web (docs/) en GitHub Pages con el APK descargable.
 on:
   push:
-    branches: [main]
+    branches-ignore: [ci-output]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # para publicar capturas y log en la rama ci-output
   pages: write
   id-token: write
 
@@ -27,10 +27,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Tests unitarios y build
+      - name: Tests (incluye UI con Robolectric y capturas) y APK
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee build.log
+
+      - name: Documentación de la API (Dokka)
+        continue-on-error: true
+        run: ./gradlew dokkaHtml 2>&1 | tail -20
+
+      - name: Capturas y log a la rama ci-output
+        if: always() && github.event_name == 'push'
+        run: |
+          mkdir -p /tmp/out
+          cp -r docs/screens /tmp/out/ 2>/dev/null || true
+          cp build.log /tmp/out/ 2>/dev/null || true
+          cp -r app/build/reports/tests /tmp/out/test-report 2>/dev/null || true
+          cd /tmp/out
+          git init -q && git checkout -q -b ci-output
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "CI ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-output
 
       - name: Informe de tests
         if: always()
@@ -51,6 +69,7 @@ jobs:
           mkdir -p site
           cp -r docs/. site/
           cp app/build/outputs/apk/debug/app-debug.apk site/infiltrado.apk
+          if [ -d app/build/dokka/html ]; then cp -r app/build/dokka/html site/api; fi
 
       - name: Subir web
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

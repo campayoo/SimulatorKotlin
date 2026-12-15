@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía de juego · Infiltrado</title>
+<meta name="description" content="Cómo se juega a Infiltrado: preparación, rondas, puntuación, reglas opcionales y consejos para civiles e impostores.">
+<meta name="theme-color" content="#EEF0FB">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/BricolageGrotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<style>
+  .kicker { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 1.5rem 0; }
+  .fact { padding: 1rem 1.2rem; }
+  .fact strong { display: block; font: 800 1.9rem/1.1 var(--display); }
+  .fact span { color: var(--ink-soft); }
+  .timeline { list-style: none; padding: 0; margin: 1.5rem 0; counter-reset: phase; }
+  .timeline > li { counter-increment: phase; position: relative; padding: 0 0 1.6rem 3.4rem; margin: 0; }
+  .timeline > li::before {
+    content: counter(phase); position: absolute; left: 0; top: -.1rem; width: 2.3rem; height: 2.3rem;
+    display: grid; place-items: center; font: 800 1.05rem var(--display);
+    background: var(--sun); border: 2.5px solid var(--ink); border-radius: 50%;
+  }
+  .timeline > li::after { content: ""; position: absolute; left: 1.08rem; top: 2.4rem; bottom: .2rem; border-left: 2.5px dashed var(--ink); }
+  .timeline > li:last-child::after { display: none; }
+  .timeline h3 { margin: 0 0 .3rem; }
+  .timeline p { margin: 0; color: var(--ink-soft); }
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 1.4rem 0; }
+  .tipcard { padding: 1.4rem 1.5rem; border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: var(--shadow-sm); }
+  .tipcard h3 { margin-top: 0; }
+  .tipcard ul { margin: 0; padding-left: 1.1rem; }
+  .tip-civil { background: #E6E9FF; }
+  .tip-impostor { background: #FFEDEE; }
+  .example { padding: 1.2rem 1.4rem; margin: 1.2rem 0; }
+  .example .clue { display: grid; grid-template-columns: auto 1fr auto; gap: .8rem; align-items: center; padding: .55rem 0; border-bottom: 2px dashed var(--paper-deep); }
+  .example .clue:last-child { border-bottom: 0; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--ink); display: grid; place-items: center; color: #fff; font: 800 .95rem var(--display); }
+  @media (max-width: 700px) { .facts, .duo { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icon.svg" alt="">Infiltrado</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menú</button>
+    <nav class="site-nav" id="nav" aria-label="Principal">
+      <a href="./">Inicio</a>
+      <a href="guia.html" aria-current="page">Guía de juego</a>
+      <a href="documentacion.html">Documentación</a>
+      <a href="https://github.com/campayoo/SimulatorKotlin">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="page-hero">
+    <div class="kicker"><span class="chip chip-sun">Guía de juego</span><span class="chip">Lectura: 5 min</span></div>
+    <h1>Cómo se juega a Infiltrado</h1>
+    <p class="lead">Todo lo necesario para la primera partida: qué hace falta, cómo va una ronda, cómo se puntúa y cómo ganar desde los dos bandos.</p>
+  </div>
+
+  <div class="doc-layout">
+    <aside class="toc" aria-label="En esta página">
+      <p>En esta guía</p>
+      <ol>
+        <li><a href="#que-necesitas">Qué necesitas</a></li>
+        <li><a href="#preparacion">Preparación</a></li>
+        <li><a href="#ronda">Una ronda, paso a paso</a></li>
+        <li><a href="#ejemplo">Un ejemplo</a></li>
+        <li><a href="#puntuacion">Puntuación</a></li>
+        <li><a href="#opciones">Reglas opcionales</a></li>
+        <li><a href="#estrategia">Estrategia</a></li>
+        <li><a href="#preguntas">Preguntas frecuentes</a></li>
+      </ol>
+    </aside>
+
+    <article class="prose">
+      <section id="que-necesitas">
+        <h2>Qué necesitas</h2>
+        <div class="facts">
+          <div class="fact sticker"><strong>3–12</strong><span>jugadores</span></div>
+          <div class="fact sticker"><strong>1</strong><span>móvil Android</span></div>
+          <div class="fact sticker"><strong>~5 min</strong><span>por ronda</span></div>
+        </div>
+        <p>No hace falta conexión ni cuentas. Sentaos en círculo: el móvil irá pasando de mano en mano en el orden en que escribáis los nombres.</p>
+      </section>
+
+      <section id="preparacion">
+        <h2>Preparación</h2>
+        <ol>
+          <li><strong>Añadid a los jugadores</strong> en el lobby, en el orden en que estáis sentados.</li>
+          <li><strong>Ajustad las reglas:</strong> número de impostores, tiempo para las pistas y número de rondas. Con 3 o 4 jugadores, un impostor; con 5 o más podéis meter dos.</li>
+          <li><strong>Elegid categorías</strong> si queréis jugar solo con algunas, por ejemplo comida y deporte.</li>
+          <li>Pulsad <strong>Empezar partida</strong>.</li>
+        </ol>
+        <div class="callout callout-sun sticker">
+          <span class="icon" aria-hidden="true">💾</span>
+          <p>Si jugáis a menudo con el mismo grupo, guardad la configuración como <strong>preset</strong>. Así la próxima vez lo tendréis todo listo con un toque.</p>
+        </div>
+      </section>
+
+      <section id="ronda">
+        <h2>Una ronda, paso a paso</h2>
+        <ol class="timeline">
+          <li>
+            <h3>Reparto de cartas</h3>
+            <p>La app dice a quién pasar el móvil. Esa persona toca la carta, la mira en secreto y la vuelve a ocultar antes de pasarla. Los <span class="chip chip-civil">civiles</span> ven la palabra secreta. El <span class="chip chip-impostor">impostor</span> solo ve la categoría y, si está activada, una pista vaga.</p>
+          </li>
+          <li>
+            <h3>Pistas contra reloj</h3>
+            <p>Empieza el jugador que indica la app y seguís en orden. Cada uno dice <strong>una palabra o frase corta</strong> relacionada con la palabra secreta, sin decirla. Pulsad "Siguiente" para pasar el turno. Podéis dar varias vueltas mientras quede tiempo.</p>
+          </li>
+          <li>
+            <h3>Votación secreta</h3>
+            <p>Cuando se acaba el tiempo, o cuando el grupo lo decida, el móvil vuelve a pasar de mano en mano. Cada uno toca a quien cree que es el impostor. Los votos no se ven hasta el final.</p>
+          </li>
+          <li>
+            <h3>Resultado</h3>
+            <p>El más votado queda expulsado. Si era el impostor, ganan los civiles… salvo que el impostor <strong>acierte la palabra</strong> en su última oportunidad, eligiendo entre 4 opciones.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section id="ejemplo">
+        <h2>Un ejemplo</h2>
+        <p>La categoría es <strong>Lugares</strong> y la palabra secreta, <strong>Aeropuerto</strong>. Irene es la impostora y no la conoce.</p>
+        <div class="example sticker">
+          <div class="clue"><span class="avatar" style="background:#1F9D7A">L</span><span>Lucía: <em>"Control de seguridad"</em></span><span class="chip">civil</span></div>
+          <div class="clue"><span class="avatar" style="background:#E08A1E">M</span><span>Marcos: <em>"Llegar con dos horas"</em></span><span class="chip">civil</span></div>
+          <div class="clue"><span class="avatar" style="background:#8A4FD8">I</span><span>Irene: <em>"Mucha gente con prisa"</em></span><span class="chip chip-impostor">impostora</span></div>
+          <div class="clue"><span class="avatar" style="background:#3A4BCB">P</span><span>Pablo: <em>"Duty free"</em></span><span class="chip">civil</span></div>
+        </div>
+        <p>La pista de Irene encaja con un aeropuerto, pero también con una estación o un hospital. Es demasiado genérica, y eso la delata. Si la expulsan, aún puede ganar si elige "Aeropuerto" entre las 4 opciones.</p>
+      </section>
+
+      <section id="puntuacion">
+        <h2>Puntuación</h2>
+        <div class="table-card sticker">
+          <table>
+            <thead><tr><th>Qué pasa</th><th>Quién puntúa</th><th>Puntos</th></tr></thead>
+            <tbody>
+              <tr><td>Expulsáis al impostor</td><td>Cada civil</td><td>+1</td></tr>
+              <tr><td>Votaste al impostor</td><td>Tú, si eres civil</td><td>+1</td></tr>
+              <tr><td>El impostor sobrevive a la votación</td><td>Cada impostor</td><td>+3</td></tr>
+              <tr><td>El impostor expulsado acierta la palabra</td><td>Ese impostor</td><td>+3 y +1 extra</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>El bonus por voto correcto es <strong>individual</strong>: lo cobras aunque tu equipo pierda la ronda. Al final gana quien más puntos tenga, y si hay empate en lo más alto, la victoria se comparte.</p>
+      </section>
+
+      <section id="opciones">
+        <h2>Reglas opcionales</h2>
+        <p>Todas se activan o desactivan en el lobby:</p>
+        <ul>
+          <li><strong>Pista para el impostor:</strong> recibe una ayuda vaga ("Se hacen colas"). Viene bien para grupos nuevos.</li>
+          <li><strong>Retos individuales:</strong> cada uno recibe un reto secreto, como "di tu pista susurrando" o "sin usar la letra E".</li>
+          <li><strong>Votar al acabar el tiempo:</strong> si está desactivado, el reloj se para a cero y decidís vosotros cuándo votar.</li>
+          <li><strong>Última oportunidad:</strong> desactívala si queréis que pillar al impostor sea siempre una victoria.</li>
+          <li><strong>Autovoto:</strong> permite votarse a uno mismo, para farolear.</li>
+          <li><strong>Empates:</strong> elegid si un empate deja escapar al impostor o anula la ronda.</li>
+        </ul>
+      </section>
+
+      <section id="estrategia">
+        <h2>Estrategia</h2>
+        <div class="duo">
+          <div class="tipcard tip-civil">
+            <h3>Si eres civil</h3>
+            <ul>
+              <li>Busca el término medio: que tus compañeros reconozcan la palabra, pero el impostor no pueda deducirla.</li>
+              <li>Desconfía de las pistas que valen para toda la categoría.</li>
+              <li>Fíjate en quien tarda o repite ideas de los demás.</li>
+              <li>Antes de votar, hablad: si os repartís los votos, el impostor se escapa.</li>
+            </ul>
+          </div>
+          <div class="tipcard tip-impostor">
+            <h3>Si eres el impostor</h3>
+            <ul>
+              <li>Si te toca hablar pronto, apuesta por algo amplio pero seguro.</li>
+              <li>Si te toca tarde, escucha y construye sobre lo que oyes.</li>
+              <li>Muéstrate seguro: dudar delata más que una pista floja.</li>
+              <li>Si te pillan, repasa todas las pistas antes de elegir la palabra.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="preguntas">
+        <h2>Preguntas frecuentes</h2>
+        <details><summary>¿Qué pasa si alguien ve la carta de otro?</summary><div><p>Abandonad la partida desde la barra superior y volved a empezar: se mantienen los jugadores y las reglas, y se reparten cartas nuevas.</p></div></details>
+        <details><summary>¿Puedo añadir mis propias palabras?</summary><div><p>Sí. Exporta un preset desde el lobby, edita el JSON para añadir palabras con su categoría y su pista, e impórtalo. El formato está en la <a href="documentacion.html#presets">documentación</a>.</p></div></details>
+        <details><summary>¿Y si cierro la app sin querer a mitad de partida?</summary><div><p>La partida se recupera: la app guarda el estado. Al volver, la carta estará oculta y el reloj en pausa, para que nadie pierda su turno.</p></div></details>
+        <details><summary>¿Cuántos impostores pongo?</summary><div><p>Siempre debe haber más civiles que impostores. Con 3 o 4 jugadores, uno. Con 5 a 7, uno o dos. Con 8 o más, prueba con dos.</p></div></details>
+        <details><summary>¿Hace falta internet?</summary><div><p>No. Todo funciona en el móvil, sin cuentas ni conexión.</p></div></details>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Hecho por <a href="https://github.com/campayoo">Pablo Campayo Viñes</a>, en Torrent (Valencia), 2026</span>
+    <nav aria-label="Pie">
+      <a href="./">Inicio</a>
+      <a href="documentacion.html">Documentación</a>
+      <a href="api/">API (Dokka)</a>
+      <a href="https://github.com/campayoo/SimulatorKotlin">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="assets/site.js"></script>
+</body>
+</html>
